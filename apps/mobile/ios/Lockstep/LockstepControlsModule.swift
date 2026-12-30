@@ -48,18 +48,39 @@ final class LockstepControlsModule: RCTEventEmitter {
         try LockstepSharedState.scheduleDailyReset()
         LockstepSharedState.applyShield()
 
-        LockstepHealthCoordinator.shared.requestAuthorization { result in
-          DispatchQueue.main.async {
-            switch result {
-            case .success:
-              resolve(self.currentState())
-            case .failure(let error):
-              reject("HEALTH_AUTHORIZATION_FAILED", error.localizedDescription, error)
-            }
-          }
-        }
+        resolve(self.currentState())
       } catch {
         reject("FAMILY_CONTROLS_AUTHORIZATION_FAILED", error.localizedDescription, error)
+      }
+    }
+  }
+
+  @objc(requestHealthAuthorization:rejecter:)
+  func requestHealthAuthorization(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    LockstepHealthCoordinator.shared.requestStepReadAccess { result in
+      DispatchQueue.main.async {
+        switch result {
+        case .success: resolve(true)
+        case .failure(let error): reject("HEALTH_AUTHORIZATION_FAILED", error.localizedDescription, error)
+        }
+      }
+    }
+  }
+
+  @objc(getDailyStepTotals:rejecter:)
+  func getDailyStepTotals(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    LockstepHealthCoordinator.shared.dailyStepTotals { result in
+      DispatchQueue.main.async {
+        switch result {
+        case .success(let totals): resolve(totals)
+        case .failure(let error): reject("HEALTH_REFRESH_FAILED", error.localizedDescription, error)
+        }
       }
     }
   }

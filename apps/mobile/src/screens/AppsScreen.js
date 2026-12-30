@@ -98,7 +98,7 @@ const AppsScreen = () => {
           </Text>
           {!authorized ? (
             <PrimaryButton
-              label={busy ? 'Connecting...' : 'Allow Screen Time and Health'}
+              label={busy ? 'Connecting...' : 'Allow Screen Time'}
               onPress={() => runAction(requestControlsAuthorization, 'Permissions connected.')}
             />
           ) : null}

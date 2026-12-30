@@ -4,6 +4,7 @@ import { useNavigation } from '@react-navigation/native'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { supabase } from '../services/supabase'
 import { colors, radius, spacing } from '../theme'
+import { authInputProps } from '../components/authInputProps'
 
 const emailPattern = /.+@.+\..+/
 
@@ -15,10 +16,11 @@ const validatePassword = (value) => {
   return null
 }
 
-const AuthScreen = () => {
+const AuthScreen = ({ linkError = '' }) => {
   const navigation = useNavigation()
   const [mode, setMode] = useState('signin')
   const [email, setEmail] = useState('')
+  const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [loading, setLoading] = useState(false)
@@ -28,7 +30,7 @@ const AuthScreen = () => {
   const headerCopy = useMemo(() => {
     return mode === 'signup'
       ? { title: 'Create your account', subtitle: 'Use email + password to get started.' }
-      : { title: 'Welcome back', subtitle: 'Sign in to keep unlocking screen time.' }
+      : { title: 'Welcome back', subtitle: 'Sign in to track steps and move with friends.' }
   }, [mode])
 
   const resetMessages = () => {
@@ -43,16 +45,25 @@ const AuthScreen = () => {
       return
     }
     setLoading(true)
-    const { error: signInError } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password
-    })
-    if (signInError) setError(signInError.message)
-    setLoading(false)
+    try {
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password
+      })
+      if (signInError) throw signInError
+    } catch (err) {
+      setError(err.message || 'Sign in failed. Try again.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   const handleSignUp = async () => {
     resetMessages()
+    if (!name.trim() || name.trim().length > 50 || name.includes('@') || /[\u0000-\u001f\u007f]/.test(name)) {
+      setError('Enter a display name, not an email address (1–50 characters).')
+      return
+    }
     if (!emailPattern.test(email.trim())) {
       setError('Enter a valid email address.')
       return
@@ -67,16 +78,22 @@ const AuthScreen = () => {
       return
     }
     setLoading(true)
-    const { data, error: signUpError } = await supabase.auth.signUp({
-      email: email.trim(),
-      password
-    })
-    if (signUpError) {
-      setError(signUpError.message)
-    } else if (!data.session) {
-      setMessage('Check your email to confirm your account, then sign in.')
+    try {
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: { full_name: name.trim() },
+          emailRedirectTo: 'lockstep://auth/confirm'
+        }
+      })
+      if (signUpError) throw signUpError
+      if (!data.session) setMessage('Check your email to confirm your account, then sign in.')
+    } catch (err) {
+      setError(err.message || 'Could not create your account. Try again.')
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   return (
@@ -106,14 +123,29 @@ const AuthScreen = () => {
         <Text style={styles.title}>{headerCopy.title}</Text>
         <Text style={styles.subtitle}>{headerCopy.subtitle}</Text>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error || linkError ? <Text style={styles.error}>{error || linkError}</Text> : null}
         {message ? <Text style={styles.success}>{message}</Text> : null}
 
+        {mode === 'signup' ? (
+          <View style={styles.inputRow}>
+            <MaterialCommunityIcons name="account-outline" size={18} color={colors.textSecondary} />
+            <TextInput
+              {...authInputProps('name', 'name')}
+              autoCapitalize="words"
+              placeholder="Display name"
+              placeholderTextColor={colors.textSecondary}
+              style={styles.input}
+              maxLength={50}
+              value={name}
+              onChangeText={setName}
+            />
+          </View>
+        ) : null}
         <View style={styles.inputRow}>
           <MaterialCommunityIcons name="email-outline" size={18} color={colors.textSecondary} />
           <TextInput
             autoCapitalize="none"
-            autoComplete="email"
+            {...authInputProps('username', 'username')}
             keyboardType="email-address"
             placeholder="you@company.com"
             placeholderTextColor={colors.textSecondary}
@@ -126,6 +158,9 @@ const AuthScreen = () => {
         <View style={styles.inputRow}>
           <MaterialCommunityIcons name="lock-outline" size={18} color={colors.textSecondary} />
           <TextInput
+            key={mode}
+            {...authInputProps(mode === 'signup' ? 'newPassword' : 'password', mode === 'signup' ? 'new-password' : 'current-password')}
+            autoCapitalize="none"
             placeholder="Password"
             placeholderTextColor={colors.textSecondary}
             style={styles.input}
@@ -140,6 +175,8 @@ const AuthScreen = () => {
             <View style={styles.inputRow}>
               <MaterialCommunityIcons name="lock-check-outline" size={18} color={colors.textSecondary} />
               <TextInput
+                {...authInputProps('newPassword', 'new-password')}
+                autoCapitalize="none"
                 placeholder="Confirm password"
                 placeholderTextColor={colors.textSecondary}
                 style={styles.input}
@@ -235,7 +272,8 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    color: colors.textPrimary
+    color: colors.textPrimary,
+    backgroundColor: 'transparent'
   },
   primaryButton: {
     paddingVertical: spacing.sm,

@@ -1,3 +1,5 @@
+begin;
+
 create table if not exists users (
   id text primary key,
   name text not null,
@@ -14,9 +16,13 @@ create table if not exists steps (
   date date not null,
   steps integer not null default 0,
   source text not null default 'manual',
+  updated_at timestamptz,
   created_at timestamptz not null default now(),
   unique (user_id, date)
 );
+
+-- Phase 2: existing rows have no known health synchronization timestamp.
+alter table public.steps add column if not exists updated_at timestamptz;
 
 create index if not exists steps_user_date_idx on steps (user_id, date);
 
@@ -65,12 +71,32 @@ create table if not exists unlock_events (
   created_at timestamptz not null default now()
 );
 
--- The Express API connects as service_role, so explicitly grant it access to
--- objects created through the SQL editor and to future tables/sequences.
+-- Idempotent Phase 1 migration for existing installations.
+-- This secret is distinct from the public group ID; only owners receive it.
+alter table public.groups
+  add column if not exists invite_code text not null default gen_random_uuid()::text;
+create unique index if not exists groups_invite_code_idx on public.groups(invite_code);
+
+-- Stop older profiles that used an email address from displaying it in groups.
+update public.users set name = 'Member'
+where name like '%@%';
+
+-- This architecture allows only the server (service_role) to access app data.
+-- Supabase Auth continues to be used directly by the mobile app for login.
+-- No authenticated/anon policies are required: requests go through Express.
+alter table public.users enable row level security;
+alter table public.steps enable row level security;
+alter table public.app_groups enable row level security;
+alter table public.apps enable row level security;
+alter table public.groups enable row level security;
+alter table public.group_members enable row level security;
+alter table public.unlock_events enable row level security;
+
+revoke all on table public.users, public.steps, public.app_groups, public.apps,
+  public.groups, public.group_members, public.unlock_events from public, anon, authenticated;
 grant usage on schema public to service_role;
-grant all privileges on all tables in schema public to service_role;
-grant all privileges on all sequences in schema public to service_role;
-alter default privileges in schema public
-  grant all privileges on tables to service_role;
-alter default privileges in schema public
-  grant all privileges on sequences to service_role;
+grant select, insert, update, delete on table public.users, public.steps,
+  public.app_groups, public.apps, public.groups, public.group_members,
+  public.unlock_events to service_role;
+
+commit;

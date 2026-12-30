@@ -1,10 +1,10 @@
 import 'expo-dev-client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavigationContainer } from '@react-navigation/native'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { StatusBar } from 'expo-status-bar'
-import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import * as Linking from 'expo-linking'
@@ -16,9 +16,11 @@ import OnboardingScreen from './src/screens/OnboardingScreen'
 import AuthScreen from './src/screens/AuthScreen'
 import ResetPasswordScreen from './src/screens/ResetPasswordScreen'
 import { AppContext } from './src/context/AppContext'
+import { HealthSyncProvider } from './src/context/HealthSyncContext'
 import { ensureUserRecord } from './src/services/api'
 import { supabase } from './src/services/supabase'
-import { colors } from './src/theme'
+import { colors, spacing } from './src/theme'
+import PrimaryButton from './src/components/PrimaryButton'
 
 const Tab = createBottomTabNavigator()
 const Stack = createNativeStackNavigator()
@@ -102,127 +104,171 @@ export default function App() {
   const [session, setSession] = useState(null)
   const [user, setUser] = useState(null)
   const [ready, setReady] = useState(false)
-  const [hasOnboarded, setHasOnboarded] = useState(null)
+  const [onboarding, setOnboarding] = useState(null)
+  const [profileError, setProfileError] = useState('')
+  const [profileAttempt, setProfileAttempt] = useState(0)
+  const [linkError, setLinkError] = useState('')
+  const [recovering, setRecovering] = useState(false)
+  const [linkBusy, setLinkBusy] = useState(false)
+  const handledLinks = useRef(new Set())
+  const userId = session?.user?.id
 
   useEffect(() => {
-    AsyncStorage.getItem(ONBOARDING_KEY)
-      .then(value => setHasOnboarded(value === 'true'))
-      .catch(() => setHasOnboarded(false))
-  }, [])
-
-  useEffect(() => {
-    const initSession = async () => {
-      const { data } = await supabase.auth.getSession()
-      setSession(data.session)
-      setReady(true)
-    }
-    initSession()
-
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    let active = true
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, newSession) => {
+      if (!active) return
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true)
+      if (event === 'SIGNED_OUT') setRecovering(false)
       setSession(newSession)
     })
 
-    return () => {
-      authListener.subscription.unsubscribe()
-    }
-  }, [])
-
-  useEffect(() => {
-    const handleUrl = async (url) => {
-      if (!url) return
+    // Only accept known PKCE callbacks, not arbitrary tokens passed in URLs.
+    const handleUrl = async url => {
+      const callback = typeof url === 'string' && /^lockstep:\/\/auth\/(confirm|recovery)(?:[?#]|$)/.exec(url)
+      if (!callback || handledLinks.current.has(url)) return
+      handledLinks.current.add(url)
+      setLinkBusy(true)
+      setLinkError('')
       try {
         const { queryParams } = Linking.parse(url)
-        const hash = url.split('#')[1] || ''
-        const hashParams = Object.fromEntries(new URLSearchParams(hash))
         const code = queryParams?.code
-        const accessToken = hashParams.access_token || queryParams?.access_token
-        const refreshToken = hashParams.refresh_token || queryParams?.refresh_token
-
-        if (code) {
-          await supabase.auth.exchangeCodeForSession(code)
-          return
+        if (typeof code !== 'string') throw new Error('Invalid or expired authentication link.')
+        if (callback[1] === 'recovery') setRecovering(true)
+        const { data, error } = await supabase.auth.exchangeCodeForSession(code)
+        if (error || !data.session) throw error || new Error('Could not open the link.')
+        if (active) setSession(data.session)
+      } catch {
+        if (active) {
+          setRecovering(false)
+          setLinkError('This authentication link could not be opened. Request a new link on this device.')
         }
-
-        if (accessToken && refreshToken) {
-          await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken
-          })
-        }
-      } catch (error) {
-        console.warn('Auth deep link error', error)
+      } finally {
+        if (active) setLinkBusy(false)
       }
     }
 
-    const loadInitialUrl = async () => {
-      const url = await Linking.getInitialURL()
-      if (url) await handleUrl(url)
+    const subscription = Linking.addEventListener('url', ({ url }) => handleUrl(url))
+    const initialize = async () => {
+      try {
+        const { data, error } = await supabase.auth.getSession()
+        if (error) throw error
+        if (active) setSession(data.session)
+      } catch {
+        if (active) setLinkError('Could not restore your session. Please sign in again.')
+      }
+      try {
+        await handleUrl(await Linking.getInitialURL())
+      } catch {
+        if (active) setLinkError('Unable to open an authentication link.')
+      } finally {
+        if (active) setReady(true)
+      }
     }
+    initialize()
 
-    loadInitialUrl()
-
-    const subscription = Linking.addEventListener('url', ({ url }) => {
-      handleUrl(url)
-    })
-
-    return () => subscription.remove()
+    return () => {
+      active = false
+      authListener.subscription.unsubscribe()
+      subscription.remove()
+    }
   }, [])
 
   useEffect(() => {
-    const loadUser = async () => {
-      if (!session?.user) {
-        setUser(null)
-        return
-      }
-      const displayName =
-        session.user.user_metadata?.full_name ||
-        session.user.user_metadata?.name ||
-        session.user.email ||
-        'Member'
-      const apiUser = await ensureUserRecord(session.user.id, displayName)
-      setUser(apiUser)
-    }
-    loadUser()
-  }, [session])
+    let active = true
+    setOnboarding(null)
+    if (!userId || recovering) return
+    AsyncStorage.getItem(`${ONBOARDING_KEY}:${userId}`)
+      .then(value => {
+        if (active) setOnboarding({ userId, complete: value === 'true' })
+      })
+      .catch(() => {
+        if (active) setOnboarding({ userId, complete: false })
+      })
+    return () => { active = false }
+  }, [userId, recovering])
+
+  useEffect(() => {
+    let active = true
+    setUser(null)
+    setProfileError('')
+    if (!userId || recovering || !ready || linkBusy) return
+    ensureUserRecord()
+      .then(profile => {
+        if (!active) return
+        if (profile.id !== userId) throw new Error('Account changed. Please try again.')
+        setUser(profile)
+      })
+      .catch(err => {
+        if (active) setProfileError(err.message || 'Could not load your account.')
+      })
+    return () => { active = false }
+  }, [userId, recovering, ready, linkBusy, profileAttempt])
 
   const finishOnboarding = async () => {
-    setHasOnboarded(true)
+    if (!userId) return
+    setOnboarding({ userId, complete: true })
     try {
-      await AsyncStorage.setItem(ONBOARDING_KEY, 'true')
+      await AsyncStorage.setItem(`${ONBOARDING_KEY}:${userId}`, 'true')
     } catch (error) {
       console.warn('Could not persist onboarding state', error)
     }
   }
 
-  if (!ready || hasOnboarded === null) {
-    return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
-        <ActivityIndicator size={36} color={colors.accent} />
-      </View>
-    )
+  const finishRecovery = async () => {
+    const { error } = await supabase.auth.signOut()
+    if (error) throw error
+    setRecovering(false)
+    setLinkError('')
+  }
+
+  const loadingScreen = (
+    <View style={styles.centered}>
+      <ActivityIndicator size={36} color={colors.accent} />
+    </View>
+  )
+
+  if (!ready || linkBusy) return loadingScreen
+
+  if (recovering && session) {
+    return <ResetPasswordScreen recovery onComplete={finishRecovery} />
   }
 
   if (!session) {
     return (
       <NavigationContainer>
         <AuthStack.Navigator screenOptions={{ headerShown: false }}>
-          <AuthStack.Screen name="AuthHome" component={AuthScreen} />
+          <AuthStack.Screen name="AuthHome">
+            {() => <AuthScreen linkError={linkError} />}
+          </AuthStack.Screen>
           <AuthStack.Screen name="ResetPassword" component={ResetPasswordScreen} />
         </AuthStack.Navigator>
       </NavigationContainer>
     )
   }
 
-  if (!user) {
+  if (profileError && !user) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
-        <ActivityIndicator size={36} color={colors.accent} />
+      <View style={styles.centered}>
+        <Text style={styles.errorTitle}>Could not load your account</Text>
+        <Text style={styles.errorMessage}>{profileError}</Text>
+        <PrimaryButton label="Try again" onPress={() => setProfileAttempt(attempt => attempt + 1)} />
+        <PrimaryButton label="Log out" variant="ghost" onPress={async () => {
+          const { error } = await supabase.auth.signOut()
+          if (error) setProfileError(error.message)
+        }} />
       </View>
     )
   }
 
+  if (!user || user.id !== userId || onboarding?.userId !== userId) return loadingScreen
+  const hasOnboarded = onboarding.complete
+
   return (
-    <AppContext.Provider value={{ user, setUser }}>
+    <AppContext.Provider value={{
+      user,
+      setUser: updated => setUser(previous => previous?.id === updated?.id ? updated : previous)
+    }}>
+      <HealthSyncProvider key={user.id} userId={user.id}>
       <StatusBar style="light" />
       <NavigationContainer>
         <Stack.Navigator screenOptions={{ headerShown: false }}>
@@ -235,11 +281,18 @@ export default function App() {
           )}
         </Stack.Navigator>
       </NavigationContainer>
+      </HealthSyncProvider>
     </AppContext.Provider>
   )
 }
 
 const styles = StyleSheet.create({
+  centered: {
+    flex: 1, alignItems: 'center', justifyContent: 'center',
+    padding: spacing.lg, gap: spacing.md, backgroundColor: colors.background
+  },
+  errorTitle: { fontSize: 22, fontWeight: '700', color: colors.textPrimary, textAlign: 'center' },
+  errorMessage: { color: colors.textSecondary, textAlign: 'center' },
   iconBubble: {
     width: 44,
     height: 44,

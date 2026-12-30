@@ -1,49 +1,50 @@
 import { useEffect, useState } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import PrimaryButton from '../components/PrimaryButton'
 import ScreenHeader from '../components/ScreenHeader'
 import StatCard from '../components/StatCard'
 import ToggleRow from '../components/ToggleRow'
 import { useApp } from '../context/AppContext'
-import { getProfile } from '../services/api'
-import { syncHealthSteps } from '../services/healthkit'
+import { getProfile, updateProfile } from '../services/api'
+import { useHealthSync } from '../context/HealthSyncContext'
 import { supabase } from '../services/supabase'
 import { colors, radius, spacing } from '../theme'
 
 const ProfileScreen = () => {
-  const { user } = useApp()
+  const { user, setUser } = useApp()
   const [profile, setProfile] = useState(null)
+  const [name, setName] = useState(user?.name || '')
+  const [savingName, setSavingName] = useState(false)
+  const [accountMessage, setAccountMessage] = useState('')
+  const [profileError, setProfileError] = useState('')
+  const [profileAttempt, setProfileAttempt] = useState(0)
   const [notificationsEnabled, setNotificationsEnabled] = useState(true)
   const [groupUpdatesEnabled, setGroupUpdatesEnabled] = useState(true)
-  const [syncing, setSyncing] = useState(false)
-  const [syncMessage, setSyncMessage] = useState('')
+  const health = useHealthSync()
 
   useEffect(() => {
-    const load = async () => {
-      if (!user) return
-      const data = await getProfile(user.id)
-      setProfile(data)
-    }
-    load()
-  }, [user])
+    let active = true
+    setProfileError('')
+    getProfile()
+      .then(data => { if (active) setProfile(data) })
+      .catch(err => { if (active) setProfileError(err.message || 'Unable to load your profile.') })
+    return () => { active = false }
+  }, [user?.id, profileAttempt, health.lastSyncedAt])
 
-  const handleHealthSync = async () => {
-    if (!user || syncing) return
-    setSyncing(true)
-    setSyncMessage('')
+  const saveName = async () => {
+    if (savingName) return
+    setSavingName(true)
+    setAccountMessage('')
     try {
-      const result = await syncHealthSteps(user.id)
-      if (result.delta > 0) {
-        setSyncMessage(`Synced ${result.delta.toLocaleString()} steps from HealthKit.`)
-      } else {
-        setSyncMessage(`Already up to date at ${result.healthSteps.toLocaleString()} steps.`)
-      }
-      const data = await getProfile(user.id)
-      setProfile(data)
-    } catch (error) {
-      setSyncMessage(error?.message || 'HealthKit sync failed.')
+      const updated = await updateProfile(name.trim())
+      setUser(updated)
+      setName(updated.name)
+      setProfile(previous => previous ? { ...previous, user: updated } : previous)
+      setAccountMessage('Display name saved.')
+    } catch (err) {
+      setAccountMessage(err.message || 'Could not save your name.')
     } finally {
-      setSyncing(false)
+      setSavingName(false)
     }
   }
 
@@ -54,14 +55,35 @@ const ProfileScreen = () => {
       <ScreenHeader title="Profile" subtitle="Your streaks, stats, and preferences" />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.card}>
+          <Text style={styles.label}>Account</Text>
+          <Text style={styles.helper}>Your display name and shared step totals are visible to members of your groups.</Text>
+          <TextInput
+            style={styles.nameInput}
+            placeholder="Display name"
+            placeholderTextColor={colors.textSecondary}
+            maxLength={50}
+            value={name}
+            onChangeText={setName}
+            editable={!savingName}
+          />
+          <PrimaryButton label={savingName ? 'Saving…' : 'Save display name'} onPress={saveName} />
+          {accountMessage ? <Text style={styles.helper}>{accountMessage}</Text> : null}
+        </View>
+        {profileError ? (
+          <View style={styles.card}>
+            <Text style={styles.helper}>{profileError}</Text>
+            <PrimaryButton label="Retry profile" onPress={() => setProfileAttempt(value => value + 1)} />
+          </View>
+        ) : null}
+        {profile ? <View style={styles.card}>
           <Text style={styles.label}>Streaks</Text>
           <View style={styles.statGrid}>
             <StatCard label="Current" value={`${profile?.streaks?.current ?? 0} days`} helper="Keep it alive" />
             <StatCard label="Best" value={`${profile?.streaks?.best ?? 0} days`} helper="Personal record" />
           </View>
-        </View>
+        </View> : null}
 
-        <View style={styles.card}>
+        {profile ? <View style={styles.card}>
           <Text style={styles.label}>Step history</Text>
           <View style={styles.historyList}>
             {history.map((entry, index) => (
@@ -70,11 +92,23 @@ const ProfileScreen = () => {
                 <View style={styles.historyBarTrack}>
                   <View style={[styles.historyBarFill, { width: `${Math.min(100, (entry.steps / (profile?.user?.dailyGoal || 8000)) * 100)}%` }]} />
                 </View>
-                <Text style={styles.historySteps}>{entry.steps.toLocaleString()}</Text>
+                <Text style={styles.historySteps}>{entry.steps === null ? '—' : entry.steps.toLocaleString()}</Text>
               </View>
             ))}
           </View>
-          <Text style={styles.helper}>Best day: {profile?.personalRecords?.bestDay?.toLocaleString() ?? 0} steps</Text>
+          <Text style={styles.helper}>Best day: {profile?.personalRecords?.bestDay === null ? 'No data' : `${profile?.personalRecords?.bestDay?.toLocaleString()} steps`}</Text>
+        </View> : null}
+
+        <View style={styles.card}>
+          <Text style={styles.label}>Apple Health</Text>
+          <Text style={styles.helper}>{health.connected ? 'Sync enabled on this device.' : 'Connect Apple Health to upload your step totals.'}</Text>
+          {health.lastSyncedAt ? <Text style={styles.helper}>Last synced {new Date(health.lastSyncedAt).toLocaleString()}</Text> : null}
+          {health.message ? <Text style={styles.helper}>{health.message}</Text> : null}
+          <PrimaryButton label={health.busy ? 'Working…' : health.connected ? 'Sync steps' : 'Connect Apple Health'}
+            onPress={health.connected ? health.sync : health.connect} disabled={health.busy || health.connected === null} />
+          {health.connected ? <PrimaryButton label="Stop syncing on this device" variant="ghost"
+            onPress={health.disconnect} disabled={health.busy} /> : null}
+          <Text style={styles.helper}>Stopping sync does not delete past totals. You can manage read permissions in Apple Health.</Text>
         </View>
 
         <View style={styles.card}>
@@ -91,17 +125,10 @@ const ProfileScreen = () => {
             value={groupUpdatesEnabled}
             onChange={setGroupUpdatesEnabled}
           />
-          <ToggleRow
-            label="Privacy mode"
-            description="Hide my step count from leaderboards"
-            value={false}
-            onChange={() => {}}
-          />
-          <View style={styles.inlineButtons}>
-            <PrimaryButton label={syncing ? 'Syncing...' : 'HealthKit sync'} onPress={handleHealthSync} />
-          </View>
-          {syncMessage ? <Text style={styles.helper}>{syncMessage}</Text> : null}
-          <PrimaryButton label="Log out" variant="ghost" onPress={() => supabase.auth.signOut()} />
+          <PrimaryButton label="Log out" variant="ghost" onPress={async () => {
+            const { error } = await supabase.auth.signOut()
+            if (error) setAccountMessage(error.message)
+          }} />
         </View>
 
         <View style={styles.card}>
@@ -114,6 +141,10 @@ const ProfileScreen = () => {
 }
 
 const styles = StyleSheet.create({
+  nameInput: {
+    padding: spacing.sm, borderWidth: 1, borderColor: colors.border,
+    borderRadius: radius.md, color: colors.textPrimary
+  },
   container: {
     flex: 1,
     backgroundColor: colors.background
@@ -150,7 +181,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm
   },
   historyDate: {
-    width: 40,
+    width: 85,
     fontSize: 12,
     color: colors.textSecondary
   },

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-import { useNavigation } from '@react-navigation/native'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { supabase } from '../services/supabase'
 import { colors, radius, spacing } from '../theme'
+import { authInputProps } from '../components/authInputProps'
 
 const emailPattern = /.+@.+\..+/
 
@@ -15,142 +15,105 @@ const validatePassword = (value) => {
   return null
 }
 
-const ResetPasswordScreen = () => {
-  const navigation = useNavigation()
-  const [step, setStep] = useState('request')
+// The recovery link establishes a PKCE session. Only then show the password form.
+const ResetPasswordScreen = ({ navigation, recovery = false, onComplete }) => {
   const [email, setEmail] = useState('')
-  const [otp, setOtp] = useState('')
   const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
-  const resetMessages = () => {
+  const handleSendLink = async () => {
     setError('')
     setMessage('')
-  }
-
-  const handleSendCode = async () => {
-    resetMessages()
     if (!emailPattern.test(email.trim())) {
-      setError('Enter a valid email to receive a code.')
+      setError('Enter a valid email address.')
       return
     }
     setLoading(true)
-    const { error: otpError } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
-      options: {
-        shouldCreateUser: false
-      }
-    })
-    if (otpError) {
-      setError(otpError.message)
-    } else {
-      setMessage('We sent a one-time code to your email.')
-      setStep('verify')
+    try {
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: 'lockstep://auth/recovery'
+      })
+      if (resetError) throw resetError
+      setMessage('If an account exists, a password reset link has been sent. Open it on this device.')
+    } catch (err) {
+      setError(err.message || 'Could not send a reset link. Try again.')
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
-  const handleVerify = async () => {
-    resetMessages()
-    if (!otp.trim()) {
-      setError('Enter the one-time code.')
-      return
-    }
+  const handleUpdate = async () => {
+    setError('')
     const ruleError = validatePassword(newPassword)
     if (ruleError) {
       setError(ruleError)
       return
     }
-    setLoading(true)
-    const { error: verifyError } = await supabase.auth.verifyOtp({
-      email: email.trim(),
-      token: otp.trim(),
-      type: 'email'
-    })
-
-    if (verifyError) {
-      setError(verifyError.message)
-      setLoading(false)
+    if (newPassword !== confirmPassword) {
+      setError('Passwords do not match.')
       return
     }
-
-    const { error: updateError } = await supabase.auth.updateUser({
-      password: newPassword
-    })
-
-    if (updateError) {
-      setError(updateError.message)
-    } else {
-      setMessage('Password updated. You can sign in now.')
-      navigation.goBack()
+    setLoading(true)
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword })
+      if (updateError) throw updateError
+      await onComplete()
+    } catch (err) {
+      setError(err.message || 'Could not update your password. Try again.')
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
+  }
+
+  const handleBack = async () => {
+    if (!recovery) return navigation.goBack()
+    setLoading(true)
+    try {
+      await onComplete()
+    } catch (err) {
+      setError(err.message || 'Could not sign out. Try again.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
     <View style={styles.container}>
       <View style={styles.card}>
-        <Text style={styles.title}>Reset password</Text>
-        <Text style={styles.subtitle}>We’ll send a one-time code to your email.</Text>
-
+        <Text style={styles.title}>{recovery ? 'Choose a new password' : 'Reset password'}</Text>
+        <Text style={styles.subtitle}>{recovery ? 'Enter and confirm your new password.' : 'We’ll email you a secure password reset link.'}</Text>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {message ? <Text style={styles.success}>{message}</Text> : null}
-
-        <View style={styles.inputRow}>
-          <MaterialCommunityIcons name="email-outline" size={18} color={colors.textSecondary} />
-          <TextInput
-            autoCapitalize="none"
-            autoComplete="email"
-            keyboardType="email-address"
-            placeholder="you@company.com"
-            placeholderTextColor={colors.textSecondary}
-            style={styles.input}
-            value={email}
-            onChangeText={setEmail}
-          />
-        </View>
-
-        {step === 'verify' ? (
+        {!recovery ? (
+          <View style={styles.inputRow}>
+            <MaterialCommunityIcons name="email-outline" size={18} color={colors.textSecondary} />
+            <TextInput autoCapitalize="none" {...authInputProps('emailAddress', 'email')} keyboardType="email-address"
+              placeholder="Email address" placeholderTextColor={colors.textSecondary}
+              style={styles.input} value={email} onChangeText={setEmail} />
+          </View>
+        ) : (
           <>
             <View style={styles.inputRow}>
-              <MaterialCommunityIcons name="shield-key-outline" size={18} color={colors.textSecondary} />
-              <TextInput
-                placeholder="One-time code"
-                placeholderTextColor={colors.textSecondary}
-                style={styles.input}
-                value={otp}
-                onChangeText={setOtp}
-              />
+              <MaterialCommunityIcons name="lock-reset" size={18} color={colors.textSecondary} />
+              <TextInput {...authInputProps('newPassword', 'new-password')} autoCapitalize="none" placeholder="New password" placeholderTextColor={colors.textSecondary}
+                style={styles.input} value={newPassword} secureTextEntry onChangeText={setNewPassword} />
             </View>
             <View style={styles.inputRow}>
-              <MaterialCommunityIcons name="lock-reset" size={18} color={colors.textSecondary} />
-              <TextInput
-                placeholder="New password"
-                placeholderTextColor={colors.textSecondary}
-                style={styles.input}
-                value={newPassword}
-                secureTextEntry
-                onChangeText={setNewPassword}
-              />
+              <MaterialCommunityIcons name="lock-check-outline" size={18} color={colors.textSecondary} />
+              <TextInput {...authInputProps('newPassword', 'new-password')} autoCapitalize="none" placeholder="Confirm password" placeholderTextColor={colors.textSecondary}
+                style={styles.input} value={confirmPassword} secureTextEntry onChangeText={setConfirmPassword} />
             </View>
-            <Text style={styles.helper}>Password must be at least 6 characters and include a letter + number.</Text>
+            <Text style={styles.helper}>At least 6 characters, including a letter and number.</Text>
           </>
-        ) : null}
-
-        {step === 'request' ? (
-          <Pressable style={styles.primaryButton} onPress={handleSendCode} disabled={loading}>
-            <Text style={styles.primaryText}>{loading ? 'Sending…' : 'Send Code'}</Text>
-          </Pressable>
-        ) : (
-          <Pressable style={styles.primaryButton} onPress={handleVerify} disabled={loading}>
-            <Text style={styles.primaryText}>{loading ? 'Updating…' : 'Update Password'}</Text>
-          </Pressable>
         )}
-
-        <Pressable onPress={() => navigation.goBack()}>
-          <Text style={styles.link}>Back to sign in</Text>
+        <Pressable style={styles.primaryButton} onPress={recovery ? handleUpdate : handleSendLink} disabled={loading}>
+          <Text style={styles.primaryText}>{loading ? 'Working…' : recovery ? 'Update Password' : 'Send Reset Link'}</Text>
+        </Pressable>
+        <Pressable onPress={handleBack} disabled={loading}>
+          <Text style={styles.link}>{recovery ? 'Cancel and sign out' : 'Back to sign in'}</Text>
         </Pressable>
       </View>
     </View>
@@ -194,7 +157,8 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    color: colors.textPrimary
+    color: colors.textPrimary,
+    backgroundColor: 'transparent'
   },
   primaryButton: {
     paddingVertical: spacing.sm,

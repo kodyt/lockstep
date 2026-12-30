@@ -14,7 +14,7 @@
       "bundleIdentifier": "com.kt2102.lockstep",
       "icon": "./assets/icon.png",
       "infoPlist": {
-        "NSHealthShareUsageDescription": "Lockstep reads your step count to unlock the apps you choose."
+        "NSHealthShareUsageDescription": "Lockstep reads daily step totals from Apple Health so you can track progress and share totals with groups you join."
       },
       "entitlements": {
         "com.apple.developer.healthkit": true,

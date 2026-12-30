@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node src/index.js"
+    "dev": "node src/index.js",
+    "test": "node test/auth.test.js",
+    "check:db": "node src/check-db.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

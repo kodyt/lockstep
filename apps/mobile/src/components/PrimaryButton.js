@@ -1,14 +1,17 @@
 import { Pressable, StyleSheet, Text } from 'react-native'
 import { colors, radius, spacing } from '../theme'
 
-const PrimaryButton = ({ label, onPress, variant = 'primary' }) => {
+const PrimaryButton = ({ label, onPress, variant = 'primary', disabled = false }) => {
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
       style={({ pressed }) => [
         styles.base,
         variant === 'ghost' ? styles.ghost : styles.primary,
-        pressed && styles.pressed
+        (pressed || disabled) && styles.pressed
       ]}
     >
       <Text style={[styles.text, variant === 'ghost' && styles.ghostText]}>{label}</Text>
