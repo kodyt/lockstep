@@ -1,0 +1,188 @@
+-- Phase 3/4: transactional group mutations and private leaderboard snapshots.
+-- Apply in Supabase SQL Editor (after schema.sql). Safe to re-run.
+begin;
+
+create index if not exists group_members_user_id_idx on public.group_members(user_id);
+
+-- All functions run as the server role (SECURITY INVOKER), not as the owner of
+-- the function. Their actor argument must be supplied from a verified JWT by
+-- Express. Neither anon nor authenticated users may execute them directly.
+create or replace function public.lockstep_create_group(p_user_id text, p_name text)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_group public.groups%rowtype;
+begin
+  if p_name is null or char_length(btrim(p_name)) not between 1 and 50
+      or p_name ~ '[[:cntrl:]]' then
+    raise exception using errcode = 'PT400', message = 'Enter a group name of 1–50 characters';
+  end if;
+  -- Serialize this user's create/join operations, including the membership cap.
+  perform 1 from public.users where id = p_user_id for no key update;
+  if not found then
+    raise exception using errcode = 'PT404', message = 'Profile not found';
+  end if;
+  if (select count(*) from public.group_members where user_id = p_user_id) >= 20 then
+    raise exception using errcode = 'PT409', message = 'You can join up to 20 groups';
+  end if;
+  insert into public.groups(id, name, owner_id)
+    values ('grp_' || pg_catalog.gen_random_uuid()::text, btrim(p_name), p_user_id)
+    returning * into v_group;
+  insert into public.group_members(id, group_id, user_id, role)
+    values ('gm_' || pg_catalog.gen_random_uuid()::text, v_group.id, p_user_id, 'owner');
+  return to_jsonb(v_group) || jsonb_build_object('role', 'owner', 'member_count', 1, 'opt_out_of_unlock', false);
+end;
+$$;
+
+create or replace function public.lockstep_join_group(p_user_id text, p_invite_code text, p_group_id text default null)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_group public.groups%rowtype;
+begin
+  -- Same lock order as create. Locking the group serializes capacity checks,
+  -- joins, invite rotation and owner transfers.
+  perform 1 from public.users where id = p_user_id for no key update;
+  if not found then
+    raise exception using errcode = 'PT404', message = 'Profile not found';
+  end if;
+  select * into v_group from public.groups
+    where invite_code = p_invite_code and (p_group_id is null or id = p_group_id)
+    for update;
+  if not found then
+    raise exception using errcode = 'PT404', message = 'Invalid group invitation';
+  end if;
+  if exists (select 1 from public.group_members where group_id = v_group.id and user_id = p_user_id) then
+    return jsonb_build_object('group_id', v_group.id, 'joined', false);
+  end if;
+  if (select count(*) from public.group_members where user_id = p_user_id) >= 20 then
+    raise exception using errcode = 'PT409', message = 'You can join up to 20 groups';
+  end if;
+  if (select count(*) from public.group_members where group_id = v_group.id) >= 50 then
+    raise exception using errcode = 'PT409', message = 'This group is full (50 members)';
+  end if;
+  insert into public.group_members(id, group_id, user_id, role)
+    values ('gm_' || pg_catalog.gen_random_uuid()::text, v_group.id, p_user_id, 'member');
+  return jsonb_build_object('group_id', v_group.id, 'joined', true);
+end;
+$$;
+
+create or replace function public.lockstep_leave_group(p_user_id text, p_group_id text)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_group public.groups%rowtype;
+  v_successor text;
+begin
+  select * into v_group from public.groups where id = p_group_id for update;
+  if not found or not exists (
+    select 1 from public.group_members where group_id = p_group_id and user_id = p_user_id
+  ) then
+    raise exception using errcode = 'PT403', message = 'You are not a member of this group';
+  end if;
+  if v_group.owner_id = p_user_id then
+    select user_id into v_successor from public.group_members
+      where group_id = p_group_id and user_id <> p_user_id
+      order by created_at, id limit 1;
+    if not found then
+      -- Only group metadata and its memberships are deleted. Step rows belong
+      -- to the user, not the group, and are never touched here.
+      delete from public.groups where id = p_group_id;
+      return jsonb_build_object('left', true, 'group_deleted', true, 'ownership_transferred', false);
+    end if;
+    update public.groups set owner_id = v_successor, invite_code = pg_catalog.gen_random_uuid()::text
+      where id = p_group_id;
+    update public.group_members set role = 'owner' where group_id = p_group_id and user_id = v_successor;
+  end if;
+  delete from public.group_members where group_id = p_group_id and user_id = p_user_id;
+  return jsonb_build_object('left', true, 'group_deleted', false, 'ownership_transferred', v_successor is not null);
+end;
+$$;
+
+create or replace function public.lockstep_rotate_invite(p_user_id text, p_group_id text)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_code text;
+begin
+  -- Group owner must also be a current member.
+  update public.groups g set invite_code = pg_catalog.gen_random_uuid()::text
+    where g.id = p_group_id and g.owner_id = p_user_id
+      and exists (select 1 from public.group_members gm where gm.group_id = g.id and gm.user_id = p_user_id)
+    returning invite_code into v_code;
+  if not found then
+    raise exception using errcode = 'PT403', message = 'Only the group owner can change the invitation';
+  end if;
+  return jsonb_build_object('invite_code', v_code);
+end;
+$$;
+
+-- Read only the actor's own memberships; count members in the same snapshot.
+-- Never include invite secrets for members who are not the current owner.
+create or replace function public.lockstep_list_groups(p_user_id text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg((to_jsonb(g) - 'invite_code') || jsonb_build_object(
+    'role', case when g.owner_id = p_user_id then 'owner' else 'member' end,
+    'opt_out_of_unlock', gm.opt_out_of_unlock,
+    'member_count', (select count(*) from public.group_members m where m.group_id = g.id)
+  ) || case when g.owner_id = p_user_id then jsonb_build_object('invite_code', g.invite_code) else '{}'::jsonb end
+    order by g.created_at, g.id), '[]'::jsonb)
+  from public.group_members gm join public.groups g on g.id = gm.group_id
+  where gm.user_id = p_user_id;
+$$;
+
+-- Authorization and aggregation are evaluated in one statement snapshot.
+-- NULL means not a member; a member with no measurements has NULL steps.
+-- No raw health samples, contact details, or invitation secrets leave this RPC.
+create or replace function public.lockstep_group_leaderboard(p_user_id text, p_group_id text, p_start date, p_end date)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case when exists (
+    select 1 from public.group_members where group_id = p_group_id and user_id = p_user_id
+  ) then coalesce((
+    select jsonb_agg(to_jsonb(t)) from (
+      select gm.user_id, u.name,
+        case when g.owner_id = gm.user_id then 'owner' else 'member' end as role,
+        sum(s.steps) as steps, count(s.date) as days_synced
+      from public.group_members gm
+      join public.groups g on g.id = gm.group_id
+      join public.users u on u.id = gm.user_id
+      left join public.steps s on s.user_id = gm.user_id and s.source = 'healthkit'
+        and s.date between p_start and p_end
+      where gm.group_id = p_group_id
+      group by gm.user_id, u.name, g.owner_id
+    ) t
+  ), '[]'::jsonb) else null end;
+$$;
+
+revoke all on function public.lockstep_create_group(text,text),
+  public.lockstep_join_group(text,text,text), public.lockstep_leave_group(text,text),
+  public.lockstep_rotate_invite(text,text), public.lockstep_list_groups(text),
+  public.lockstep_group_leaderboard(text,text,date,date) from public, anon, authenticated;
+grant execute on function public.lockstep_create_group(text,text),
+  public.lockstep_join_group(text,text,text), public.lockstep_leave_group(text,text),
+  public.lockstep_rotate_invite(text,text), public.lockstep_list_groups(text),
+  public.lockstep_group_leaderboard(text,text,date,date) to service_role;
+
+commit;

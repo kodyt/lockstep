@@ -10,9 +10,9 @@ social step-tracking MVP is the priority.
   Supabase Auth for email/password accounts.
 - `apps/api`: Express API. All data routes require a Supabase access token;
   the API verifies it and derives identity from the authenticated user.
-- `apps/api/supabase/schema.sql`: PostgreSQL schema and repeatable Phase 1
-  migration, including private group invitations, database access restrictions,
-  and Phase 2 synchronization timestamps.
+- `apps/api/supabase/schema.sql`: PostgreSQL schema and repeatable migrations, including private group invitations,
+  database access restrictions, synchronization timestamps, and transactional
+  group operations.
 
 The mobile app talks directly to Supabase only for Auth. Application data goes
 through Express using the server-only Supabase service-role key. Do not put
@@ -27,6 +27,7 @@ it is no longer available. Keep existing data if restoring; do not drop tables.
 In the project's SQL editor, run the entire
 [`apps/api/supabase/schema.sql`](apps/api/supabase/schema.sql). It creates
 missing tables, adds an invitation secret to existing groups, enables RLS,
+creates the transactional group RPCs,
 revokes direct application-table access from the anonymous/authenticated roles,
 and grants the API role access. **Existing profiles containing an email in their
 display name are changed to "Member" for privacy.** Take a backup of any data
@@ -127,7 +128,9 @@ The test suite exercises real Express routes in process using an in-memory
 Supabase double. It covers token checks, spoofed identity, profile provisioning,
 private leaderboards, owner-only app mutations, display-name privacy,
 secret invitation-based group joins, idempotent health uploads, invalid dates,
-missing data and cross-account isolation. It does not test hosted RLS or real Auth.
+missing data, cross-account isolation, invite rotation, tied rankings and owner
+transfers. It does not by itself test hosted RLS or real Auth. See the separate
+rollback-only database smoke test below.
 
 Once Supabase is running, test these manually:
 
@@ -157,10 +160,12 @@ Protected API (bearer access token required):
 | GET | `/v1/steps/today` | Personal stored step total |
 | POST | `/v1/steps/sync` | Replace up to 7 local-calendar daily totals (verified user only) |
 | POST | `/v1/steps` | Retired legacy manual increments (HTTP 410) |
-| GET | `/v1/groups` | Own memberships; invite secret shown only to owners |
+| GET | `/v1/groups` | Own memberships, roles and member counts; invite secret only for owners |
 | POST | `/v1/groups` | Create a group and owner membership |
 | POST | `/v1/groups/join` | Join with `{ "inviteCode": "..." }` |
-| GET | `/v1/leaderboard?scope=daily&groupId=...` | Group-member-only leaderboard |
+| POST | `/v1/groups/:id/leave` | Leave; transfer ownership or remove empty group |
+| POST | `/v1/groups/:id/invite/rotate` | Owner-only invitation rotation |
+| GET | `/v1/leaderboard?scope=daily&groupId=...&today=YYYY-MM-DD` | Member-only, ranked daily or rolling weekly totals |
 
 `POST /v1/users/ensure` and `POST /v1/groups/:id/join` remain compatibility
 routes but require a valid access token, and group join requires the secret.
@@ -217,17 +222,72 @@ Test on a physical iPhone with real step history:
 For a simulator, signup/login and the empty HealthKit state can be tested, but
 real HealthKit data and the physical-device build require device verification.
 
+## 6. Phases 3 and 4: Private groups and leaderboards
+
+On an **existing** Supabase project, run the entire contents of
+[`apps/api/supabase/migrations/20261230_groups_and_leaderboards.sql`](apps/api/supabase/migrations/20261230_groups_and_leaderboards.sql)
+(or the updated full `schema.sql`) in the SQL Editor. This installs server-only
+RPCs and an index; it does not remove existing profiles or steps. Restart the
+API. No new native module or npm package is needed for these phases.
+
+- From Leaderboard, create a named private group or join using an invitation
+  code. The Share button opens the iOS share sheet; the recipient can paste
+  either the code or the entire shared message into Join group.
+- Owners have the invitation and can invalidate old codes without affecting
+  current members. A group ID alone is insufficient to join. Existing members
+  can repeat a join safely. MVP limits: 20 groups per account, 50 members per
+  group. Group names are 1–50 characters.
+- Members can leave at any time. A departing owner transfers ownership to the
+  longest-standing remaining member and the invitation is rotated. If nobody
+  remains, the group is removed. Personal historical step data is retained.
+  These operations run in PostgreSQL transactions, not multiple API writes.
+- **Today** compares the same calendar date label for each group member.
+  **Last 7 days** is a rolling seven-day period, not a Monday-to-Sunday week.
+  The viewer's device date anchors the window (validated against UTC); near
+  midnight, viewers in different time zones can see different windows. Steps
+  are bucketed on each member's device-local dates. A group-wide time zone or
+  timestamp-based rebucketing is outside the MVP.
+- Only Apple Health daily totals are counted; a member with no data is shown
+  unranked, a measured zero is a ranked zero, and equal totals share ranks
+  (for example 1, 1, 3). Weekly rows show how many days have synced. There is
+  no live background network stream: refresh on tab focus, foreground, a step
+  sync, or manual refresh/pull-to-refresh.
+- Only display names, membership roles and aggregate steps for the selected
+  period are returned to a group's current members. Group authorization and
+  aggregation run in one database snapshot. RPCs run as the server role and
+  direct calls from `anon` and `authenticated` are denied.
+
+Testing:
+
+```bash
+npm --workspace apps/api test
+```
+
+For actual PostgreSQL verification, apply the migration and execute the entire
+[`apps/api/supabase/tests/groups_smoke.sql`](apps/api/supabase/tests/groups_smoke.sql)
+script in the SQL Editor. It checks role grants, creation, idempotent joins,
+private access, measured zero, missing data, rolling totals, invite rotation,
+owner transfer and final departure. All synthetic records are rolled back.
+Use a separate test project for tests expected to change data persistently.
+A group named **Lockstep QA Walkers** was created in the live project for a
+simulator smoke test; this is dummy data, not real HealthKit measurements.
+
 ## MVP progress and hosting
 
-- Phase 1: auth, identity enforcement, database restrictions, private group
-  access and profile management implemented; simulator login establishes a
-  session and verifies its token, but live database profile retrieval is pending.
+- Phase 1: authentication, profile retrieval and database access verified in
+  the simulator and live project; email recovery/confirmation still needs a
+  real-user verification pass.
 - Phase 2: HealthKit authorization independent of Screen Time, daily total
-  upserts, step history and device-to-server sync implemented; native rebuild,
-  live schema migration and physical-device verification pending.
-- Phase 3: group create/join/share/leave UI.
-- Phase 4: group leaderboard, date/ranking correctness and refresh.
-- Phase 5: deployment, privacy, account deletion and TestFlight.
+  upserts, step history and device-to-server sync implemented; real iPhone
+  HealthKit verification pending.
+- Phase 3: private groups, creation, invitation sharing/rotation, joining,
+  leaving and ownership transfer implemented. Live group creation and the
+  native share sheet verified in simulator; SQL rollback smoke test passed.
+- Phase 4: private daily/rolling weekly leaderboard, tied ranks, missing-data
+  distinction, coverage and refresh implemented. Both periods verified with
+  live Supabase; multi-device real-step competition still needs TestFlight.
+- Phase 5: HTTPS API deployment, privacy, account deletion, remove Screen Time
+  capability/extension from the MVP distribution build, and TestFlight.
 
 The backend runs locally for development at no additional cost. A remotely
 accessible API is still required before friends can use the app away from your

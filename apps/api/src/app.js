@@ -3,6 +3,7 @@ import cors from 'cors'
 import { nanoid } from 'nanoid'
 import { authenticate, HttpError, isDisplayName, publicName } from './auth.js'
 import { calendarDates, checkedToday, validateHealthSync } from './stepDates.js'
+import { rankLeaderboard } from './leaderboard.js'
 
 export function createApp(supabase, authClient = supabase) {
   const app = express()
@@ -16,8 +17,6 @@ export function createApp(supabase, authClient = supabase) {
     date.setDate(date.getDate() + offsetDays)
     return date.toLocaleDateString('en-CA')
   }
-
-  const lastNDates = (days) => Array.from({ length: days }).map((_, index) => dateKey(-index))
 
   const handleSupabaseError = (error, message = 'Database error') => {
     if (!error) return
@@ -63,22 +62,38 @@ export function createApp(supabase, authClient = supabase) {
     name: row.name
   })
 
-  const mapGroup = (row) => row && ({
+  const mapGroup = (row, actorId) => ({
     id: row.id,
     name: row.name,
     ownerId: row.owner_id,
     goalSteps: row.goal_steps,
     mode: row.mode,
-    createdAt: row.created_at
+    createdAt: row.created_at,
+    role: row.owner_id === actorId ? 'owner' : 'member',
+    memberCount: Number(row.member_count),
+    optOutOfUnlock: Boolean(row.opt_out_of_unlock),
+    ...(row.owner_id === actorId && row.invite_code ? { inviteCode: row.invite_code } : {})
   })
 
-  const mapGroupMember = (row) => row && ({
-    id: row.id,
-    groupId: row.group_id,
-    userId: row.user_id,
-    role: row.role,
-    optOutOfUnlock: row.opt_out_of_unlock
-  })
+  const groupRPC = async (name, params, message) => {
+    const { data, error } = await supabase.rpc(name, params)
+    if (error) {
+      // Only known business-rule codes from our functions are exposed. Raw
+      // database errors (which may contain sensitive values) stay private.
+      const known = {
+        PT400: 'Enter a group name of 1–50 characters',
+        PT403: 'You do not have permission to do that in this group',
+        PT404: name === 'lockstep_join_group' ? 'Invalid group invitation' : 'Profile not found',
+        PT409: error.message === 'This group is full (50 members)' ? 'This group is full (50 members)' : 'You can join up to 20 groups'
+      }
+      if (Object.hasOwn(known, error.code)) throw new HttpError(Number(error.code.slice(2)), known[error.code])
+      if (error.code === 'PGRST202' || error.code === '42883') {
+        throw new HttpError(503, 'Group database migration required. Please try again after the API is updated.')
+      }
+      handleSupabaseError(error, message)
+    }
+    return data
+  }
 
   const fetchUserById = async (userId) => {
     const { data, error } = await supabase
@@ -110,13 +125,6 @@ export function createApp(supabase, authClient = supabase) {
     const user = await fetchUserById(authUser.id)
     if (!user) throw new HttpError(500, 'Profile could not be loaded')
     return user
-  }
-
-  const requireMembership = async (groupId, userId) => {
-    const { data, error } = await supabase.from('group_members')
-      .select('id').eq('group_id', groupId).eq('user_id', userId).maybeSingle()
-    handleSupabaseError(error, 'Failed to verify group membership')
-    if (!data) throw new HttpError(403, 'You are not a member of this group')
   }
 
   const checkAppGroup = async (groupId, userId) => {
@@ -522,36 +530,8 @@ export function createApp(supabase, authClient = supabase) {
   app.get('/v1/groups', async (req, res) => {
     try {
       const user = await ensureUser(req.authUser)
-      const { data: memberData, error: memberError } = await supabase
-        .from('group_members')
-        .select('*')
-        .eq('user_id', user.id)
-      handleSupabaseError(memberError, 'Failed to load group memberships')
-
-      const memberships = (memberData || []).map(mapGroupMember)
-      if (!memberships.length) {
-        res.json([])
-        return
-      }
-
-      const groupIds = memberships.map(member => member.groupId)
-      const { data: groupData, error: groupError } = await supabase
-        .from('groups')
-        .select('*')
-        .in('id', groupIds)
-      handleSupabaseError(groupError, 'Failed to load groups')
-
-      const groups = (groupData || []).map(mapGroup)
-      const response = memberships.map(member => {
-        const group = groups.find(entry => entry.id === member.groupId)
-        const row = (groupData || []).find(entry => entry.id === member.groupId)
-        return group ? {
-          ...group, role: member.role, optOutOfUnlock: member.optOutOfUnlock,
-          ...(group.ownerId === user.id ? { inviteCode: row.invite_code } : {})
-        } : null
-      }).filter(Boolean)
-
-      res.json(response)
+      const rows = await groupRPC('lockstep_list_groups', { p_user_id: user.id }, 'Failed to load groups')
+      res.json((rows || []).map(row => mapGroup(row, user.id)))
     } catch (error) {
       res.status(error.status || 500).json({ error: error.message })
     }
@@ -559,39 +539,13 @@ export function createApp(supabase, authClient = supabase) {
 
   app.post('/v1/groups', async (req, res) => {
     try {
-      const { name, goalSteps, mode } = req.body || {}
+      const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
+      if (!name || name.length > 50 || /[\u0000-\u001f\u007f]/.test(name)) {
+        throw new HttpError(400, 'Enter a group name of 1–50 characters')
+      }
       const user = await ensureUser(req.authUser)
-      if (!name) {
-        res.status(400).json({ error: 'name is required' })
-        return
-      }
-      const group = {
-        id: `grp_${nanoid(6)}`,
-        name,
-        owner_id: user.id,
-        goal_steps: Number(goalSteps) || 20000,
-        mode: mode || 'shared'
-      }
-      const { data: groupData, error: groupError } = await supabase
-        .from('groups')
-        .insert(group)
-        .select('*')
-        .single()
-      handleSupabaseError(groupError, 'Failed to create group')
-
-      const membership = {
-        id: `gm_${nanoid(6)}`,
-        group_id: group.id,
-        user_id: user.id,
-        role: 'owner',
-        opt_out_of_unlock: false
-      }
-      const { error: memberError } = await supabase
-        .from('group_members')
-        .insert(membership)
-      handleSupabaseError(memberError, 'Failed to create group membership')
-
-      res.status(201).json({ ...mapGroup(groupData), inviteCode: groupData.invite_code })
+      const row = await groupRPC('lockstep_create_group', { p_user_id: user.id, p_name: name }, 'Failed to create group')
+      res.status(201).json(mapGroup(row, user.id))
     } catch (error) {
       res.status(error.status || 500).json({ error: error.message })
     }
@@ -599,45 +553,15 @@ export function createApp(supabase, authClient = supabase) {
 
   const joinGroup = async (req, res) => {
     try {
-      const user = await ensureUser(req.authUser)
-      const inviteCode = req.body?.inviteCode
-      if (typeof inviteCode !== 'string' || inviteCode.length > 100 || !inviteCode.trim()) {
+      const raw = req.body?.inviteCode
+      if (typeof raw !== 'string' || raw.length > 100 || !raw.trim()) {
         throw new HttpError(400, 'An invitation code is required')
       }
-      let query = supabase.from('groups').select('id').eq('invite_code', inviteCode.trim())
-      if (req.params.id) query = query.eq('id', req.params.id)
-      const { data: groupData, error: groupError } = await query.maybeSingle()
-      handleSupabaseError(groupError, 'Failed to load group')
-      if (!groupData) {
-        res.status(404).json({ error: 'Invalid group invitation' })
-        return
-      }
-
-      const { data: existing, error: existingError } = await supabase
-        .from('group_members')
-        .select('*')
-        .eq('group_id', groupData.id)
-        .eq('user_id', user.id)
-        .maybeSingle()
-      handleSupabaseError(existingError, 'Failed to check membership')
-      if (existing) {
-        res.status(200).json({ groupId: groupData.id, userId: user.id })
-        return
-      }
-
-      const membership = {
-        id: `gm_${nanoid(6)}`,
-        group_id: groupData.id,
-        user_id: user.id,
-        role: 'member',
-        opt_out_of_unlock: false
-      }
-      const { error: memberError } = await supabase
-        .from('group_members')
-        .upsert(membership, { onConflict: 'group_id,user_id', ignoreDuplicates: true })
-      handleSupabaseError(memberError, 'Failed to join group')
-
-      res.status(201).json({ groupId: groupData.id, userId: user.id })
+      const user = await ensureUser(req.authUser)
+      const result = await groupRPC('lockstep_join_group', {
+        p_user_id: user.id, p_invite_code: raw.trim().toLowerCase(), p_group_id: req.params.id || null
+      }, 'Failed to join group')
+      res.status(result.joined ? 201 : 200).json({ groupId: result.group_id, joined: result.joined })
     } catch (error) {
       res.status(error.status || 500).json({ error: error.message })
     }
@@ -645,55 +569,47 @@ export function createApp(supabase, authClient = supabase) {
   app.post('/v1/groups/join', joinGroup)
   app.post('/v1/groups/:id/join', joinGroup)
 
+  app.post('/v1/groups/:id/leave', async (req, res) => {
+    try {
+      const result = await groupRPC('lockstep_leave_group', {
+        p_user_id: req.authUser.id, p_group_id: req.params.id
+      }, 'Failed to leave group')
+      res.json({ left: result.left, groupDeleted: result.group_deleted, ownershipTransferred: result.ownership_transferred })
+    } catch (error) {
+      res.status(error.status || 500).json({ error: error.message })
+    }
+  })
+
+  app.post('/v1/groups/:id/invite/rotate', async (req, res) => {
+    try {
+      const result = await groupRPC('lockstep_rotate_invite', {
+        p_user_id: req.authUser.id, p_group_id: req.params.id
+      }, 'Failed to change invitation')
+      res.json({ inviteCode: result.invite_code })
+    } catch (error) {
+      res.status(error.status || 500).json({ error: error.message })
+    }
+  })
+
   app.get('/v1/leaderboard', async (req, res) => {
     try {
-      const scope = req.query.scope || 'daily'
+      const scope = req.query.scope ?? 'daily'
       const groupId = req.query.groupId
       if (!['daily', 'weekly'].includes(scope)) throw new HttpError(400, 'Invalid leaderboard scope')
       if (typeof groupId !== 'string' || !groupId) throw new HttpError(400, 'A groupId is required')
-      await requireMembership(groupId, req.authUser.id)
-
-      const rangeDays = scope === 'weekly' ? 7 : 1
-      const dateRange = lastNDates(rangeDays)
-      const { data: membersData, error: membersError } = await supabase
-        .from('group_members')
-        .select('user_id')
-        .eq('group_id', groupId)
-      handleSupabaseError(membersError, 'Failed to load group members')
-      const userIds = (membersData || []).map(entry => entry.user_id)
-
-      if (!userIds.length) {
-        res.json({ scope, groupId, entries: [] })
-        return
-      }
-
-      const { data: stepsData, error: stepsError } = await supabase
-        .from('steps')
-        .select('*')
-        .in('user_id', userIds)
-        .eq('source', 'healthkit')
-        .in('date', dateRange)
-      handleSupabaseError(stepsError, 'Failed to load steps')
-
-      const totals = new Map(userIds.map(id => [id, 0]))
-      for (const row of stepsData || []) {
-        totals.set(row.user_id, (totals.get(row.user_id) || 0) + row.steps)
-      }
-
-      const { data: usersData, error: usersError } = await supabase
-        .from('users')
-        .select('id,name')
-        .in('id', userIds)
-      handleSupabaseError(usersError, 'Failed to load users')
-      const users = (usersData || []).map(row => ({ id: row.id, name: publicName(row.name) }))
-
-      const entries = users.map(user => ({
-        userId: user.id,
-        name: user.name,
-        steps: totals.get(user.id) || 0
-      })).sort((a, b) => b.steps - a.steps)
-
-      res.json({ scope, groupId, entries })
+      const endDate = checkedToday(req.query.today)
+      // A week is the rolling seven local calendar labels, including today.
+      // Compare the same labels for everyone in the group; the viewer's date
+      // chooses the window. Users in different zones can cross midnight at
+      // different times until group-wide timezones are introduced.
+      const dateRange = calendarDates(endDate, scope === 'weekly' ? 7 : 1)
+      const startDate = dateRange.at(-1)
+      const rows = await groupRPC('lockstep_group_leaderboard', {
+        p_user_id: req.authUser.id, p_group_id: groupId, p_start: startDate, p_end: endDate
+      }, 'Failed to load leaderboard')
+      if (rows === null) throw new HttpError(403, 'You are not a member of this group')
+      const entries = rankLeaderboard(rows)
+      res.json({ scope, groupId, startDate, endDate, entries, fetchedAt: new Date().toISOString() })
     } catch (error) {
       res.status(error.status || 500).json({ error: error.message })
     }

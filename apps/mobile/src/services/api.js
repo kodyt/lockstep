@@ -9,10 +9,11 @@ export class ApiError extends Error {
   }
 }
 
-const request = async (path, options = {}) => {
+const request = async (path, { expectedUserId, ...options } = {}) => {
   const { data, error } = await supabase.auth.getSession()
   if (error) throw new ApiError('Could not restore your session. Please sign in again.', 401)
   if (!data.session?.access_token) throw new ApiError('Please sign in to continue.', 401)
+  if (expectedUserId && data.session.user?.id !== expectedUserId) throw new ApiError('Account changed. Please sign in again.', 403)
 
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 15000)
@@ -49,11 +50,21 @@ export const updateProfile = name => request('/me', {
 export const localDateKey = (date = new Date()) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
 export const getDashboard = () => request(`/dashboard?today=${localDateKey()}`)
 export const getApps = () => request('/apps')
-export const getGroups = () => request('/groups')
+// Bind pending group actions to the account that initiated them. The API
+// still derives all identity from the verified token, never from the client.
+export const getGroups = expectedUserId => request('/groups', { expectedUserId })
+export const createGroup = (name, expectedUserId) => request('/groups', {
+  expectedUserId, method: 'POST', body: JSON.stringify({ name })
+})
+export const joinGroup = (inviteCode, expectedUserId) => request('/groups/join', {
+  expectedUserId, method: 'POST', body: JSON.stringify({ inviteCode })
+})
+export const leaveGroup = (groupId, expectedUserId) => request(`/groups/${encodeURIComponent(groupId)}/leave`, { expectedUserId, method: 'POST' })
+export const rotateGroupInvite = (groupId, expectedUserId) => request(`/groups/${encodeURIComponent(groupId)}/invite/rotate`, { expectedUserId, method: 'POST' })
 export const getAppGroups = () => request('/app-groups')
-export const getLeaderboard = (scope = 'daily', groupId) => {
+export const getLeaderboard = (scope = 'daily', groupId, expectedUserId) => {
   if (!groupId) throw new ApiError('Select a group to view its leaderboard.', 400)
-  return request(`/leaderboard?scope=${encodeURIComponent(scope)}&groupId=${encodeURIComponent(groupId)}`)
+  return request(`/leaderboard?scope=${encodeURIComponent(scope)}&groupId=${encodeURIComponent(groupId)}&today=${localDateKey()}`, { expectedUserId })
 }
 export const getProfile = () => request(`/profile?today=${localDateKey()}`)
 export const getStepsToday = () => request(`/steps/today?today=${localDateKey()}`)

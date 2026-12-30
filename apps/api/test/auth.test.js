@@ -4,6 +4,7 @@ import { IncomingMessage, ServerResponse } from 'node:http'
 import { Socket } from 'node:net'
 import { createApp } from '../src/app.js'
 import { calendarDates, checkedToday } from '../src/stepDates.js'
+import { rankLeaderboard } from '../src/leaderboard.js'
 
 // Exercise the real Express routes against a small in-memory Supabase double.
 // No Supabase credentials, paid services, or remote DB are needed.
@@ -58,7 +59,7 @@ class Query {
   then(resolve, reject) { return Promise.resolve(this.run()).then(resolve, reject) }
 }
 
-const today = new Date().toLocaleDateString('en-CA')
+const today = new Date().toISOString().slice(0, 10)
 const db = {
   users: [
     { id: 'alice', name: 'Alice', daily_goal: 8000 },
@@ -80,6 +81,77 @@ const authUsers = {
   'new-token': { id: 'new', email: 'new@example.test' },
   'named-token': { id: 'named', user_metadata: { full_name: 'New Friend' } }
 }
+// In-memory stand-in for the PostgreSQL RPCs; database transactions and
+// permission grants are also covered by the rollback-only SQL smoke test.
+let serial = 0
+const rpc = async (name, params) => {
+  const { p_user_id: actor, p_group_id: groupId, p_invite_code: invite, p_start: start, p_end: end } = params
+  const ok = data => ({ data, error: null })
+  const fail = (code, message) => ({ data: null, error: { code, message } })
+  const group = db.groups.find(row => row.id === groupId)
+  const members = id => db.group_members.filter(row => row.group_id === id)
+  const isMember = id => members(id).some(row => row.user_id === actor)
+  const groupCount = () => db.group_members.filter(row => row.user_id === actor).length
+  const rowForActor = g => {
+    const { invite_code, ...row } = g
+    return { ...row, role: g.owner_id === actor ? 'owner' : 'member', member_count: members(g.id).length,
+      ...(g.owner_id === actor ? { invite_code } : {}) }
+  }
+  switch (name) {
+    case 'lockstep_list_groups': return ok(db.groups.filter(g => isMember(g.id)).map(rowForActor))
+    case 'lockstep_create_group': {
+      assert.ok(db.users.some(row => row.id === actor))
+      if (groupCount() >= 20) return fail('PT409', 'You can join up to 20 groups')
+      const id = 'created-' + ++serial
+      const g = { id, name: params.p_name, owner_id: actor, invite_code: 'generated-invite-' + serial }
+      db.groups.push(g)
+      db.group_members.push({ id: 'membership-' + ++serial, group_id: id, user_id: actor, role: 'owner' })
+      return ok(rowForActor(g))
+    }
+    case 'lockstep_join_group': {
+      const g = db.groups.find(row => row.invite_code === invite && (!groupId || row.id === groupId))
+      if (!g) return fail('PT404', 'Invalid group invitation')
+      if (isMember(g.id)) return ok({ group_id: g.id, joined: false })
+      if (groupCount() >= 20) return fail('PT409', 'You can join up to 20 groups')
+      if (members(g.id).length >= 50) return fail('PT409', 'This group is full (50 members)')
+      db.group_members.push({ id: 'membership-' + ++serial, group_id: g.id, user_id: actor, role: 'member' })
+      return ok({ group_id: g.id, joined: true })
+    }
+    case 'lockstep_rotate_invite': {
+      if (group?.owner_id !== actor || !isMember(groupId)) return fail('PT403', 'Only the group owner can change the invitation')
+      group.invite_code = 'rotated-' + ++serial
+      return ok({ invite_code: group.invite_code })
+    }
+    case 'lockstep_leave_group': {
+      if (!group || !isMember(groupId)) return fail('PT403', 'You are not a member of this group')
+      const index = db.group_members.findIndex(row => row.group_id === groupId && row.user_id === actor)
+      const successor = members(groupId).find(row => row.user_id !== actor)
+      db.group_members.splice(index, 1)
+      if (group.owner_id === actor) {
+        if (!successor) {
+          db.groups.splice(db.groups.indexOf(group), 1)
+          return ok({ left: true, group_deleted: true, ownership_transferred: false })
+        }
+        group.owner_id = successor.user_id
+        group.invite_code = 'transferred-' + ++serial
+        successor.role = 'owner'
+        return ok({ left: true, group_deleted: false, ownership_transferred: true })
+      }
+      return ok({ left: true, group_deleted: false, ownership_transferred: false })
+    }
+    case 'lockstep_group_leaderboard': {
+      if (!isMember(groupId)) return ok(null)
+      return ok(members(groupId).map(member => {
+        const profile = db.users.find(row => row.id === member.user_id)
+        const steps = db.steps.filter(row => row.user_id === member.user_id && row.source === 'healthkit' && row.date >= start && row.date <= end)
+        return { user_id: member.user_id, name: profile.name, role: group.owner_id === member.user_id ? 'owner' : 'member',
+          steps: steps.length ? steps.reduce((sum, row) => sum + row.steps, 0) : null, days_synced: steps.length }
+      }))
+    }
+    default: assert.fail('Unexpected RPC: ' + name)
+  }
+}
+
 const fake = {
   from(table) { return new Query(db, table) },
   auth: {
@@ -93,7 +165,7 @@ const fake = {
 
 // The privileged database client deliberately has no auth method: this
 // proves authenticated routes call the separately injected verifier.
-const app = createApp({ from: fake.from }, { auth: fake.auth })
+const app = createApp({ from: fake.from, rpc }, { auth: fake.auth })
 // In-process request/response streams exercise Express middleware and routes
 // without binding a TCP port (also works in restricted CI sandboxes).
 const call = (path, { token, method = 'GET', body } = {}) => new Promise((resolve, reject) => {
@@ -132,7 +204,7 @@ test('health is public; every data route rejects unauthenticated requests', asyn
   for (const path of ['/me', '/profile', '/dashboard', '/groups', '/leaderboard?groupId=private-group', '/users/alice', '/users', '/apps', '/app-groups', '/steps/today']) {
     assert.equal((await call(path)).status, 401, path)
   }
-  for (const path of ['/steps', '/steps/sync', '/groups', '/groups/join', '/users/ensure', '/grace-unlock', '/apps', '/app-groups']) {
+  for (const path of ['/steps', '/steps/sync', '/groups', '/groups/join', '/groups/private-group/leave', '/groups/private-group/invite/rotate', '/users/ensure', '/grace-unlock', '/apps', '/app-groups']) {
     assert.equal((await call(path, { method: 'POST', body: {} })).status, 401, path)
   }
   assert.equal((await call('/apps/app-b', { method: 'DELETE' })).status, 401)
@@ -190,14 +262,16 @@ test('group lists, leaderboards and invitation codes are private', async () => {
   assert.equal((await call('/groups', alice)).body[0].inviteCode, 'secret-invite')
   const result = await call('/leaderboard?groupId=private-group', alice)
   assert.equal(result.status, 200)
-  assert.deepEqual(result.body.entries, [{ userId: 'alice', name: 'Alice T.', steps: 4200 }])
+  assert.deepEqual(result.body.entries, [{ userId: 'alice', name: 'Alice T.', role: 'owner', steps: 4200, daysSynced: 1, rank: 1 }])
 })
 
 test('a newly created group is assigned to the authenticated user and remains private', async () => {
   const result = await call('/groups', { ...alice, method: 'POST', body: { name: 'New Group' } })
   assert.equal(result.status, 201)
   assert.equal(result.body.ownerId, 'alice')
-  assert.equal(result.body.inviteCode, 'generated-invite')
+  assert.match(result.body.inviteCode, /^generated-invite-/)
+  assert.equal(result.body.memberCount, 1)
+  assert.equal(result.body.role, 'owner')
   assert.ok(db.group_members.some(row => row.group_id === result.body.id && row.user_id === 'alice' && row.role === 'owner'))
   assert.equal((await call('/leaderboard?groupId=' + result.body.id, bob)).status, 403)
 })
@@ -214,8 +288,8 @@ test('joining requires valid secret rather than a known group id', async () => {
   const board = await call('/leaderboard?scope=weekly&groupId=private-group', bob)
   assert.equal(board.status, 200)
   assert.deepEqual(board.body.entries, [
-    { userId: 'bob', name: 'Member', steps: 7000 },
-    { userId: 'alice', name: 'Alice T.', steps: 4200 }
+    { userId: 'bob', name: 'Member', role: 'member', steps: 7000, daysSynced: 1, rank: 1 },
+    { userId: 'alice', name: 'Alice T.', role: 'owner', steps: 4200, daysSynced: 1, rank: 2 }
   ])
 })
 
@@ -263,4 +337,95 @@ test('calendar labels support leap days, daylight saving and local timezone boun
   const now = new Date('2026-12-30T01:00:00Z')
   assert.equal(checkedToday('2026-12-29', now), '2026-12-29')
   assert.throws(() => checkedToday('2026-12-28', now), /Invalid local date/)
+})
+
+
+test('group names validate, group mutations cannot impersonate another user', async () => {
+  for (const name of ['', '  ', 'x'.repeat(51), 12, 'a\u0000b']) {
+    assert.equal((await call('/groups', { ...alice, method: 'POST', body: { name } })).status, 400)
+  }
+  assert.equal((await call('/groups', { ...alice, method: 'POST', body: { name: 'Unsafe', userId: 'bob' } })).status, 403)
+  assert.equal((await call('/groups/private-group/leave', { ...alice, method: 'POST', body: { userId: 'bob' } })).status, 403)
+  const created = await call('/groups', { ...alice, method: 'POST', body: { name: '  Morning crew  ', ownerId: 'bob' } })
+  assert.equal(created.status, 201)
+  assert.equal(created.body.name, 'Morning crew')
+  assert.equal(created.body.ownerId, 'alice')
+})
+
+test('leaderboard uses the requested calendar window, ranks ties and real zero, not missing data', async () => {
+  const day = calendarDates(today, 2)[1]
+  // Both recent date labels and group membership matter. A manual sample is
+  // never added to the result, even for a valid member.
+  const join = async token => call('/groups/join', { token, method: 'POST', body: { inviteCode: 'secret-invite' } })
+  assert.equal((await join('new-token')).status, 201)
+  assert.equal((await join('named-token')).status, 201)
+  db.steps.push({ id: 'bob-yesterday', user_id: 'bob', date: day, steps: 3333, source: 'healthkit' })
+  db.steps.push({ id: 'measured-zero', user_id: 'new', date: day, steps: 0, source: 'healthkit' })
+  db.steps.push({ id: 'unranked-manual', user_id: 'named', date: day, steps: 100000, source: 'manual' })
+  const daily = await call(`/leaderboard?groupId=private-group&scope=daily&today=${day}`, alice)
+  assert.equal(daily.status, 200)
+  assert.equal(daily.body.startDate, day)
+  assert.equal(daily.body.endDate, day)
+  assert.deepEqual(daily.body.entries.map(e => [e.userId, e.steps, e.daysSynced, e.rank]), [
+    ['alice', 3333, 1, 1], ['bob', 3333, 1, 1], ['new', 0, 1, 3], ['named', null, 0, null]
+  ])
+  const weekly = await call(`/leaderboard?groupId=private-group&scope=weekly&today=${today}`, alice)
+  assert.equal(weekly.body.startDate, calendarDates(today, 7).at(-1))
+  assert.equal(weekly.body.endDate, today)
+  assert.equal(weekly.body.entries.find(e => e.userId === 'alice').steps, 8233)
+  assert.equal(weekly.body.entries.find(e => e.userId === 'bob').steps, 10333)
+  assert.equal(weekly.body.entries.find(e => e.userId === 'alice').daysSynced, 3)
+  assert.equal(weekly.body.entries.find(e => e.userId === 'named').rank, null)
+  assert.equal((await call('/leaderboard?groupId=private-group&today=1970-01-01', alice)).status, 400)
+})
+
+test('only owners can rotate invitations; expired invitations cannot join', async () => {
+  const path = '/groups/private-group/invite/rotate'
+  assert.equal((await call(path, { ...bob, method: 'POST' })).status, 403)
+  const rotated = await call(path, { ...alice, method: 'POST' })
+  assert.equal(rotated.status, 200)
+  assert.notEqual(rotated.body.inviteCode, 'secret-invite')
+  assert.equal((await call('/groups/join', { ...bob, method: 'POST', body: { inviteCode: 'secret-invite' } })).status, 404)
+  assert.equal((await call('/groups/join', { ...bob, method: 'POST', body: { inviteCode: rotated.body.inviteCode.toUpperCase() } })).status, 200)
+  assert.equal((await call('/groups', bob)).body.find(g => g.id === 'private-group').inviteCode, undefined)
+})
+
+test('leaving immediately revokes access and never deletes personal steps', async () => {
+  const before = db.steps.length
+  const left = await call('/groups/private-group/leave', { token: 'named-token', method: 'POST' })
+  assert.deepEqual(left.body, { left: true, groupDeleted: false, ownershipTransferred: false })
+  assert.equal((await call('/leaderboard?groupId=private-group', { token: 'named-token' })).status, 403)
+  assert.deepEqual((await call('/groups', { token: 'named-token' })).body, [])
+  assert.equal((await call('/groups/private-group/leave', { token: 'named-token', method: 'POST' })).status, 403)
+  assert.equal(db.steps.length, before)
+})
+
+test('owner departure transfers ownership and rotates invite; final departure removes only the group', async () => {
+  const prior = (await call('/groups', alice)).body.find(g => g.id === 'private-group').inviteCode
+  const before = db.steps.length
+  const left = await call('/groups/private-group/leave', { ...alice, method: 'POST' })
+  assert.deepEqual(left.body, { left: true, groupDeleted: false, ownershipTransferred: true })
+  const newOwner = (await call('/groups', bob)).body.find(g => g.id === 'private-group')
+  assert.equal(newOwner.ownerId, 'bob')
+  assert.equal(newOwner.role, 'owner')
+  assert.notEqual(prior, newOwner.inviteCode)
+  assert.equal((await call('/leaderboard?groupId=private-group', alice)).status, 403)
+  assert.equal((await call('/groups/join', { ...alice, method: 'POST', body: { inviteCode: prior } })).status, 404)
+  assert.equal((await call('/groups/private-group/leave', { token: 'new-token', method: 'POST' })).status, 200)
+  assert.deepEqual((await call('/groups/private-group/leave', { ...bob, method: 'POST' })).body,
+    { left: true, groupDeleted: true, ownershipTransferred: false })
+  assert.equal(db.groups.some(g => g.id === 'private-group'), false)
+  assert.equal(db.steps.length, before)
+})
+
+test('rank positions are deterministic for ties regardless of database row order', () => {
+  const rows = [{ user_id: 'c', name: 'Member', steps: null, days_synced: 0 },
+    { user_id: 'b', name: 'B', steps: '100', days_synced: 1 },
+    { user_id: 'a', name: 'A', steps: '100', days_synced: 1 },
+    { user_id: 'z', name: 'Z', steps: '0', days_synced: 1 }]
+  for (const input of [rows, [...rows].reverse()]) {
+    assert.deepEqual(rankLeaderboard(input).map(e => [e.userId, e.steps, e.rank]), [
+      ['a', 100, 1], ['b', 100, 1], ['z', 0, 3], ['c', null, null]
+    ])
+  }
 })
