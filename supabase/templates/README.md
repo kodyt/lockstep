@@ -25,7 +25,8 @@ Supabase Auth sends these messages directly. The application already calls its s
    | Template | Subject | Body |
    | --- | --- | --- |
    | Confirm sign up | Welcome to Lockstep — confirm your email | `confirmation.html` |
-   | Reset password | Reset your Lockstep password | `recovery.html` |
+   | Reset password (existing link-only clients) | Reset your Lockstep password | `recovery.html` |
+   | Reset password (code-capable clients; see rollout below) | Your Lockstep password reset code | `recovery-code.html` |
 
    Paste the entire HTML file into the source editor and save each one. On macOS, from the repository root:
 
@@ -35,9 +36,28 @@ Supabase Auth sends these messages directly. The application already calls its s
    pbcopy < supabase/templates/recovery.html
    ```
 
-Keep `{{ .ConfirmationURL }}` unchanged: Supabase generates the verification URL with the PKCE redirect for the current request. Open confirmation and recovery links on the same iPhone where the request originated. Do not push the local Supabase config over production.
+For the link-based templates, keep `{{ .ConfirmationURL }}` unchanged: Supabase generates the verification URL with the PKCE redirect for the current request. Open confirmation and legacy recovery links on the same iPhone where the request originated. Do not push the local Supabase config over production.
 
 Custom SMTP removes the built-in sender's organization-member-only recipient restriction and enables custom templates. Gmail is adequate for low-volume internal testing but has separate sending limits, abuse controls and no transactional-email delivery guarantee. Before a public launch, consider a transactional provider with a verified domain, delivery monitoring, and appropriate abuse protections. Revoke and replace the app password if it is exposed or if Google revokes it after a password change.
+
+## Password recovery code rollout
+
+A recovery link is single-use. Email security scanners, prior clicks, and newer reset requests can invalidate it before the user reaches the application. The app now supports verifying a six-digit recovery code using Supabase's `verifyOtp` with type `recovery`, while keeping the legacy PKCE link handler. This does not change signup confirmation or the user's signin method.
+
+**Do not switch the production template until a code-capable TestFlight build is installed and all intended testers have updated.** Older builds can only process links. Once upgraded:
+
+1. Open Supabase Authentication → Emails → Templates → Reset password.
+2. Set the subject to **Your Lockstep password reset code**.
+3. From the repository root, copy the new code-only template:
+
+   ```sh
+   pbcopy < supabase/templates/recovery-code.html
+   ```
+
+4. Paste in the HTML/source editor and save. Keep `{{ .Token }}` unchanged. Do **not** include `{{ .ConfirmationURL }}` or `{{ .TokenHash }}` alongside the code; a prefetch of that verification URL could consume the same credential. Keep the existing email OTP length at six digits, matching the app and the checked-in local config.
+5. On the updated app sign out, request recovery, enter the code from the newest email, set a new password and sign in again. Test wrong/expired/used codes, resend, cancellation, and no account enumeration. Confirmation emails continue to use the existing link template.
+
+If older builds must still be supported, restore `recovery.html` and its original subject. The app accepts legacy links and will display a recovery-specific error when a link is invalid. Changing an email template is a hosted Auth dashboard action, not a migration or Edge Function deploy.
 
 ## Update the public support email
 
@@ -56,6 +76,6 @@ References: [Email templates](https://supabase.com/docs/guides/auth/auth-email-t
 ## Smoke test
 
 - In TestFlight, sign up with a test email that has not been registered. Verify the sender, subject, branded message, and link; tap it on the originating iPhone and verify onboarding or sign-in.
-- Sign out, choose Forgot password, verify the second branded email and link, set a new password, and sign in again.
+- Sign out, choose Forgot password, verify the second branded email and enter the code (or open the legacy link if the old template is still deployed), set a new password, and sign in again.
 - Check spam or junk if mail is delayed; inspect Supabase Auth logs for SMTP errors without sharing credentials or verification links.
 - Avoid repeated requests in quick succession or deleting a real account merely to retest a confirmation email.

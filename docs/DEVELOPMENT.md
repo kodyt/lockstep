@@ -81,7 +81,7 @@ Use a physical iPhone to validate actual HealthKit reads, native permissions, de
 
 - Every protected server operation verifies the Supabase user access token. Derive identity from that verified user, never trust a request-provided user ID; retain account-switch guards in the app.
 - Keep RLS and server-only access to application tables. Group membership and owner authorization must be checked on the server/RPC, including visibility of aggregate steps and invite codes.
-- Email verification and recovery use PKCE and the exact callbacks `lockstep://auth/confirm` and `lockstep://auth/recovery`. Open the link on the initiating device to retain the verifier. Hosted SMTP and templates are configured independently; see [instructions](../supabase/templates/README.md).
+- Email verification and legacy recovery links use PKCE and the exact callbacks `lockstep://auth/confirm` and `lockstep://auth/recovery`. Open links on the initiating device to retain the verifier. Code-capable builds also verify six-digit reset codes with Supabase `verifyOtp({ type: "recovery", email, token })` and show the reset form only after the authenticated recovery event. Roll out the code-only recovery template after updating testers. Hosted SMTP and templates are configured independently; see [instructions](../supabase/templates/README.md).
 - Account deletion must remain a hard Auth deletion with transactional group ownership transfer and removal of personal data. Do not re-create deleted accounts with stale sessions.
 - Do not expose member emails, raw samples, tokens, invitation secrets or sensitive health records in UI, telemetry or logs. Review privacy manifest, disclosures and permissions when adding a data type.
 

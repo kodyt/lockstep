@@ -23,6 +23,7 @@ import { AppContext } from './src/context/AppContext'
 import { HealthSyncProvider } from './src/context/HealthSyncContext'
 import { ensureUserRecord } from './src/services/api'
 import { supabase } from './src/services/supabase'
+import { authenticationCallbackError, parseAuthenticationCallback } from './src/services/passwordRecovery'
 import { colors, spacing } from './src/theme'
 import PrimaryButton from './src/components/PrimaryButton'
 
@@ -139,23 +140,21 @@ export default function App() {
 
     // Only accept known PKCE callbacks, not arbitrary tokens passed in URLs.
     const handleUrl = async url => {
-      const callback = typeof url === 'string' && /^lockstep:\/\/auth\/(confirm|recovery)(?:[?#]|$)/.exec(url)
+      const callback = parseAuthenticationCallback(url)
       if (!callback || handledLinks.current.has(url)) return
       handledLinks.current.add(url)
       setLinkBusy(true)
       setLinkError('')
       try {
-        const { queryParams } = Linking.parse(url)
-        const code = queryParams?.code
-        if (typeof code !== 'string') throw new Error('Invalid or expired authentication link.')
-        if (callback[1] === 'recovery') setRecovering(true)
-        const { data, error } = await supabase.auth.exchangeCodeForSession(code)
+        if (callback.errorCode) throw { code: callback.errorCode }
+        if (callback.kind === 'recovery') setRecovering(true)
+        const { data, error } = await supabase.auth.exchangeCodeForSession(callback.code)
         if (error || !data.session) throw error || new Error('Could not open the link.')
         if (active) setSession(data.session)
-      } catch {
+      } catch (error) {
         if (active) {
           setRecovering(false)
-          setLinkError('This authentication link could not be opened. Request a new link on this device.')
+          setLinkError(authenticationCallbackError(callback.kind, error?.code))
         }
       } finally {
         if (active) setLinkBusy(false)
