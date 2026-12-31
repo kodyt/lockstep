@@ -10,7 +10,7 @@
       "**/*"
     ],
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.kt2102.lockstep",
       "icon": "./assets/icon.png",
       "infoPlist": {

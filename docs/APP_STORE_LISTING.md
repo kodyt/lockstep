@@ -93,7 +93,7 @@ Recommended screenshot order:
 Apple's [current screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) list required device sizes; check the actual Media Manager in App Store Connect. For practical coverage, use:
 - iPhone 15 Pro simulator (1179 × 2556 px portrait) or iPhone 16/17 Pro (1206 × 2622).
 - iPhone 16 Pro Max simulator (1320 × 2868 px portrait) for large display.
-- iPad Pro 13-inch simulator (2064 × 2752 px portrait) because the current target supports iPad.
+- Version 1.0.0 targets iPhone only. Native iPad screenshots are not required after the new iPhone-only archive is selected in App Store Connect.
 
 Capture PNGs using Simulator's Cmd+S, or from the repo root with **one simulator booted**:
 ```sh
@@ -105,7 +105,7 @@ xcrun simctl io booted screenshot docs/app-store-screenshots/01-today.png
 xcrun simctl status_bar booted clear
 ```
 
-Verify image dimensions and alpha channel using `sips -g pixelWidth -g pixelHeight -g hasAlpha <file>`. If iPad support is not desired, explicitly decide to change the target to iPhone-only before archiving; do not merely omit required tablet screenshots. Do not crop or stretch a smaller device's screenshot to imitate a different device.
+Verify image dimensions and alpha channel using `sips -g pixelWidth -g pixelHeight -g hasAlpha <file>`. Confirm the uploaded archive targets iPhone only before omitting tablet screenshots. If native iPad support is added in a later release, capture and test the actual iPad UI. Do not crop or stretch a smaller device's screenshot to imitate a different device.
 
 ## TestFlight and public App Review
 
