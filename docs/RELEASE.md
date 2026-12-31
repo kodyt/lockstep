@@ -103,7 +103,7 @@ The tracked `apps/mobile/ios/ci_scripts/ci_post_clone.sh` installs the root npm 
 - `EXPO_PUBLIC_SUPABASE_URL` = `https://bqsveejurodibwwutfaj.supabase.co`
 - `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` = the public publishable key for that project (copy from the existing local mobile .env or Supabase dashboard; never a service-role/secret key).
 
-Choose the Lockstep workspace and scheme, a Release archive action, and an internal TestFlight distribution post-action if desired. Keep the internal test group self-only. Verify the first cloud build and its logs; the script has been syntax-checked locally but has not yet run in Xcode Cloud.
+Choose the Lockstep workspace and scheme, a Release archive action, and an internal TestFlight distribution post-action if desired. Keep the internal test group self-only. The first cloud run (Build 2, commit `93a55fa`) reached CocoaPods installation but failed in `pod install --deployment` because the cloud uses CocoaPods 1.17.0 instead of the lockfile's 1.16.2 and recalculated the ExpoModulesCore podspec checksum. The script now runs `pod install` using the existing lockfile (not `pod update`), allowing metadata refresh in the disposable cloud checkout. Verify the next run. Build 2 also had a Build - iOS action only; configure Archive - iOS with internal TestFlight distribution before expecting an installable beta.
 
 From the repo root, fetch and check the remote branch status, stage the reviewed source changes (including the executable CI script), and push normally; do not force-push. Review the staged files for credentials and generated assets before committing. A push to main will trigger the configured branch-change workflow; it does not redeploy the Supabase Edge Function.
 

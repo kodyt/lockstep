@@ -28,7 +28,12 @@ if ! command -v pod >/dev/null 2>&1; then
   brew install cocoapods
 fi
 cd apps/mobile/ios
-pod install --deployment
+# Use the committed Podfile.lock to resolve dependencies, but allow CocoaPods
+# to refresh platform/tool-version metadata in the disposable cloud checkout.
+# Build 2 failed in --deployment mode on an ExpoModulesCore spec checksum and
+# the CocoaPods version (local 1.16.2; cloud 1.17.0). Do not use pod update.
+pod --version
+pod install
 
 # Preserve Node's absolute path for the later Xcode bundling phase.
 node_binary="$(command -v node)"
