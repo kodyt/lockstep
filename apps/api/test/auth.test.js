@@ -5,7 +5,8 @@ import { Socket } from 'node:net'
 import { createApp } from '../src/app.js'
 import { calendarDates, checkedToday, leaderboardWindow } from '../src/stepDates.js'
 import { rankLeaderboard } from '../src/leaderboard.js'
-import { privacyHtml, supportText } from '../src/privacy.js'
+import { isObjectionableName, nameValidation, publicGroupName } from '../src/nameModeration.js'
+import { privacyHtml, supportText, communityGuidelinesText } from '../src/privacy.js'
 
 // Exercise the real Express routes against a small in-memory Supabase double.
 // No Supabase credentials, paid services, or remote DB are needed.
@@ -74,7 +75,9 @@ const db = {
   ],
   apps: [{ id: 'app-b', user_id: 'bob', name: 'Bob’s app', enabled: true }],
   app_groups: [{ id: 'app-group-b', user_id: 'bob', name: 'Bob’s group' }],
-  unlock_events: []
+  unlock_events: [],
+  user_blocks: [],
+  moderation_reports: []
 }
 const authUsers = {
   'alice-token': { id: 'alice', email: 'alice@example.test' },
@@ -95,10 +98,13 @@ const rpc = async (name, params = {}) => {
   const group = db.groups.find(row => row.id === groupId)
   const members = id => db.group_members.filter(row => row.group_id === id)
   const isMember = id => members(id).some(row => row.user_id === actor)
+  const target = params.p_target_user_id
+  const visible = (a, b) => !db.user_blocks.some(row =>
+    (row.blocker_id === a && row.blocked_id === b) || (row.blocker_id === b && row.blocked_id === a))
   const groupCount = () => db.group_members.filter(row => row.user_id === actor).length
   const rowForActor = g => {
     const { invite_code, ...row } = g
-    return { ...row, role: g.owner_id === actor ? 'owner' : 'member', member_count: members(g.id).length,
+    return { ...row, owner_id: visible(actor, g.owner_id) ? g.owner_id : null, role: g.owner_id === actor ? 'owner' : 'member', member_count: members(g.id).filter(m => visible(actor, m.user_id)).length,
       ...(g.owner_id === actor ? { invite_code } : {}) }
   }
   switch (name) {
@@ -123,6 +129,7 @@ const rpc = async (name, params = {}) => {
       const g = db.groups.find(row => row.invite_code === invite && (!groupId || row.id === groupId))
       if (!g) return fail('PT404', 'Invalid group invitation')
       if (isMember(g.id)) return ok({ group_id: g.id, joined: false })
+      if (members(g.id).some(m => !visible(actor, m.user_id))) return fail('PT403', 'This group is unavailable to join')
       if (groupCount() >= 20) return fail('PT409', 'You can join up to 20 groups')
       if (members(g.id).length >= 50) return fail('PT409', 'This group is full (50 members)')
       db.group_members.push({ id: 'membership-' + ++serial, group_id: g.id, user_id: actor, role: 'member' })
@@ -152,13 +159,38 @@ const rpc = async (name, params = {}) => {
     }
     case 'lockstep_group_leaderboard': {
       if (!isMember(groupId)) return ok(null)
-      return ok(members(groupId).map(member => {
+      return ok(members(groupId).filter(member => visible(actor, member.user_id)).map(member => {
         const profile = db.users.find(row => row.id === member.user_id)
         const steps = db.steps.filter(row => row.user_id === member.user_id && row.source === 'healthkit' && row.date >= start && row.date <= end)
         return { user_id: member.user_id, name: profile.name, role: group.owner_id === member.user_id ? 'owner' : 'member',
           steps: steps.length ? steps.reduce((sum, row) => sum + row.steps, 0) : null, days_synced: steps.length }
       }))
     }
+    case 'lockstep_list_blocks':
+      return ok(db.user_blocks.filter(b => b.blocker_id === actor).map(b => ({
+        user_id: b.blocked_id, name: db.users.find(u => u.id === b.blocked_id).name, created_at: b.created_at
+      })))
+    case 'lockstep_block_member':
+      if (actor === target) return fail('PT400')
+      if (db.user_blocks.some(b => b.blocker_id === actor && b.blocked_id === target)) return ok({ blocked: true })
+      if (!isMember(groupId) || !members(groupId).some(m => m.user_id === target)) return fail('PT403')
+      if (db.user_blocks.filter(b => b.blocker_id === actor).length >= 200) return fail('PT429')
+      db.user_blocks.push({ blocker_id: actor, blocked_id: target, created_at: new Date().toISOString() })
+      return ok({ blocked: true })
+    case 'lockstep_unblock_member':
+      db.user_blocks = db.user_blocks.filter(b => b.blocker_id !== actor || b.blocked_id !== target)
+      return ok({ blocked: false })
+    case 'lockstep_report_content':
+      if (!isMember(groupId) || (target && !members(groupId).some(m => m.user_id === target))) return fail('PT403')
+      if (target === actor) return fail('PT400')
+      if (db.moderation_reports.some(r => r.reporter_id === actor && r.group_id === groupId && r.target_user_id === target && r.status === 'pending')) {
+        return ok({ reported: true, duplicate: true })
+      }
+      if (db.moderation_reports.filter(r => r.reporter_id === actor).length >= 10) return fail('PT429')
+      db.moderation_reports.push({ reporter_id: actor, group_id: groupId, target_user_id: target,
+        reported_name: target ? db.users.find(u => u.id === target).name : group.name,
+        reason: params.p_reason, details: params.p_details, status: 'pending' })
+      return ok({ reported: true, duplicate: false })
     default: assert.fail('Unexpected RPC: ' + name)
   }
 }
@@ -540,4 +572,82 @@ test('public support page uses the approved email and contains safe help instruc
   assert.match(support, /Delete account/)
   assert.doesNotMatch(support, /<script>/)
   assert.match(supportText('support@example.test'), /support@example\.test/)
+})
+
+
+test('name moderation blocks clear offensive words and evasion without substring false positives', async () => {
+  for (const name of ['FUCK', 'f.u.c.k', 'f u c k', 'sh1t', 'ＦＵＣＫ', 'kill yourself', 'f\u200buck']) {
+    assert.equal(isObjectionableName(name), true, name)
+    assert.ok(nameValidation(name))
+    assert.ok(nameValidation(name, 'group'))
+    assert.equal(publicGroupName(name), 'Private group')
+    assert.equal((await call('/me', { ...alice, method: 'PATCH', body: { name } })).status, 400)
+    assert.equal((await call('/groups', { ...alice, method: 'POST', body: { name } })).status, 400)
+  }
+  for (const name of ['Scunthorpe Walkers', 'Class of 2027', 'Kody Takada', 'Héloïse', '東京 walkers']) {
+    assert.equal(nameValidation(name), null, name)
+  }
+  assert.ok(nameValidation('a@example.test', 'group'))
+})
+
+test('moderation reports and blocks enforce authenticated shared membership and private queue', async () => {
+  const created = await call('/groups', { ...alice, method: 'POST', body: { name: 'Safety QA' } })
+  const groupId = created.body.id
+  const invite = created.body.inviteCode
+  const shared = { groupId, targetUserId: 'bob' }
+  const report = (body, auth = alice) => call('/moderation/reports', { ...auth, method: 'POST', body })
+  const block = (body, auth = alice) => call('/moderation/blocks', { ...auth, method: 'POST', body })
+  assert.equal((await report({ ...shared, reason: 'spam' }, {})).status, 401)
+  assert.equal((await block(shared, {})).status, 401)
+  assert.equal((await call('/moderation/blocks')).status, 401)
+  assert.equal((await call('/moderation/blocks/bob', { method: 'DELETE' })).status, 401)
+  assert.equal((await report({ ...shared, reason: 'spam' })).status, 403)
+  assert.equal((await block(shared)).status, 403)
+  assert.equal((await call('/groups/join', { ...bob, method: 'POST', body: { inviteCode: invite } })).status, 201)
+  assert.equal((await report({ ...shared, targetUserId: 'alice', reason: 'spam' })).status, 400)
+  assert.equal((await report({ ...shared, reason: 'invalid' })).status, 400)
+  assert.equal((await report({ ...shared, reason: 'spam', details: 'x'.repeat(301) })).status, 400)
+  assert.equal((await block({ ...shared, userId: 'bob' })).status, 403)
+  assert.equal((await report({ ...shared, reason: 'spam', userId: 'bob' })).status, 403)
+  assert.equal((await report({ ...shared, reason: 'harassment', details: 'Relevant concern', status: 'actioned' })).status, 201)
+  assert.equal(db.moderation_reports.at(-1).status, 'pending')
+  assert.equal((await report({ ...shared, reason: 'harassment' })).body.duplicate, true)
+  assert.equal(db.moderation_reports.length, 1)
+  assert.equal((await report({ groupId, reason: 'inappropriate_name' }, bob)).status, 201)
+  assert.equal(db.moderation_reports.at(-1).target_user_id, null)
+  assert.equal((await report({ ...shared, reason: 'spam' }, { token: 'new-token' })).status, 403)
+  assert.equal((await call('/moderation/reports', alice)).status, 404)
+  assert.equal((await block(shared)).status, 200)
+  assert.equal((await block(shared)).status, 200)
+  assert.equal(db.user_blocks.length, 1)
+  assert.deepEqual((await call('/moderation/blocks', bob)).body, [])
+  assert.deepEqual((await call('/moderation/blocks', alice)).body.map(b => b.userId), ['bob'])
+  for (const [actor, token] of [['alice', alice], ['bob', bob]]) {
+    const board = await call('/leaderboard?groupId=' + groupId, token)
+    assert.deepEqual(board.body.entries.map(e => e.userId), [actor])
+    const detail = await call('/groups/' + groupId, token)
+    assert.equal(detail.body.memberCount, 1)
+    if (actor === 'bob') assert.equal(detail.body.ownerId, null)
+  }
+  // Another shared group cannot be joined until both sides unblock.
+  const other = await call('/groups', { ...bob, method: 'POST', body: { name: 'New QA group' } })
+  assert.equal((await call('/groups/join', { ...alice, method: 'POST', body: { inviteCode: other.body.inviteCode } })).status, 403)
+  // Unblocking by the other account is not permission to delete Alice's block.
+  assert.equal((await call('/moderation/blocks/alice', { ...bob, method: 'DELETE' })).status, 200)
+  assert.equal(db.user_blocks.length, 1)
+  await block({ groupId, targetUserId: 'alice' }, bob)
+  await call('/moderation/blocks/bob', { ...alice, method: 'DELETE' })
+  assert.deepEqual((await call('/leaderboard?groupId=' + groupId, alice)).body.entries.map(e => e.userId), ['alice'])
+  await call('/moderation/blocks/alice', { ...bob, method: 'DELETE' })
+  assert.equal((await call('/leaderboard?groupId=' + groupId, alice)).body.entries.length, 2)
+  assert.equal((await call('/groups/join', { ...alice, method: 'POST', body: { inviteCode: other.body.inviteCode } })).status, 201)
+})
+
+test('community guidelines are public and describe reporting and blocking', async () => {
+  assert.equal((await call('/community-guidelines')).status, 200)
+  const text = communityGuidelinesText('<invalid>')
+  assert.match(text, /Report concerns/)
+  assert.match(text, /Block another member/)
+  assert.match(text, /lockstephelp@gmail.com/)
+  assert.doesNotMatch(text, /<invalid>/)
 })

@@ -17,7 +17,7 @@ for (const pkg of ['express', 'cors', 'nanoid', '@supabase/supabase-js']) {
   if (!version) throw new Error('Missing locked dependency: ' + pkg)
   imports[pkg] = 'npm:' + pkg + '@' + version
 }
-for (const file of ['app.js', 'auth.js', 'stepDates.js', 'leaderboard.js', 'privacy.js']) {
+for (const file of ['app.js', 'auth.js', 'stepDates.js', 'leaderboard.js', 'privacy.js', 'nameModeration.js']) {
   await writeFile(join(generated, file), await readFile(join(api, 'src', file)))
 }
 await writeFile(join(target, 'deno.json'), JSON.stringify({ nodeModulesDir: 'none', imports }, null, 2) + '\n')

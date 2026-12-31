@@ -31,7 +31,7 @@ async function loadGroupPreviews(userId, today) {
 }
 
 export default function HomeScreen({ navigation }) {
-  const { user } = useApp()
+  const { user, moderationVersion } = useApp()
   const health = useHealthSync()
   const { top } = useSafeAreaInsets()
   const today = useLocalDateKey()
@@ -39,7 +39,7 @@ export default function HomeScreen({ navigation }) {
   const profile = useGroupQuery(() => getProfile(user.id, today), user.id + ':' + today, {
     refreshKey: health.lastSyncedAt, keepPreviousData: true
   })
-  const groups = useGroupQuery(() => loadGroupPreviews(user.id, today), user.id + ':' + today, {
+  const groups = useGroupQuery(() => loadGroupPreviews(user.id, today), user.id + ':' + today + ':' + moderationVersion, {
     refreshKey: health.lastSyncedAt, keepPreviousData: true
   })
   const goal = profile.data?.user?.dailyGoal || user.dailyGoal || 8000

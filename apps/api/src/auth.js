@@ -1,3 +1,5 @@
+import { nameValidation } from './nameModeration.js'
+
 export class HttpError extends Error {
   constructor(status, message) {
     super(message)
@@ -6,9 +8,7 @@ export class HttpError extends Error {
 }
 
 // Display names are public within a group. Never fall back to an email.
-export const isDisplayName = value =>
-  typeof value === 'string' && value.trim().length >= 1 &&
-  value.trim().length <= 50 && !value.includes('@') && !/[\u0000-\u001f\u007f]/.test(value)
+export const isDisplayName = value => nameValidation(value) === null
 
 export const publicName = value => isDisplayName(value) ? value.trim() : 'Member'
 

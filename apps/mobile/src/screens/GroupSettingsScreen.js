@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import GroupHeader from '../components/GroupHeader'
 import PrimaryButton from '../components/PrimaryButton'
+import ReportModal from '../components/ReportModal'
+import { validateGroupName } from '../services/authValidation'
 import useGroupQuery from '../hooks/useGroupQuery'
 import { useApp } from '../context/AppContext'
 import { getGroup, leaveGroup, renameGroup, rotateGroupInvite } from '../services/api'
@@ -9,13 +11,14 @@ import { colors, radius, spacing } from '../theme'
 
 export default function GroupSettingsScreen({ navigation, route }) {
   const { groupId } = route.params
-  const { user } = useApp()
-  const query = useGroupQuery(() => getGroup(groupId, user.id), `${user.id}:${groupId}`)
+  const { user, moderationVersion } = useApp()
+  const query = useGroupQuery(() => getGroup(groupId, user.id), `${user.id}:${groupId}:${moderationVersion}`)
   const group = query.data
   const [name, setName] = useState('')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [reporting, setReporting] = useState(false)
   const saving = useRef(false)
   useEffect(() => { if (group) setName(group.name) }, [group?.name])
   const perform = async action => {
@@ -30,6 +33,8 @@ export default function GroupSettingsScreen({ navigation, route }) {
     finally { saving.current = false; setBusy(false) }
   }
   const save = () => perform(async () => {
+    const invalid = validateGroupName(name)
+    if (invalid) throw new Error(invalid)
     const result = await renameGroup(groupId, name.trim(), user.id)
     setName(result.name)
     setNotice('Group name updated.')
@@ -53,6 +58,8 @@ export default function GroupSettingsScreen({ navigation, route }) {
     }) }
   ])
   return <View style={styles.container}>
+    {reporting && group ? <ReportModal target={{ groupId, name: group.name }} userId={user.id} onClose={() => setReporting(false)}
+      onReported={result => { setReporting(false); setNotice(result.duplicate ? 'This group already has a pending report from you.' : 'Report submitted privately to Lockstep moderators.') }} /> : null}
     <GroupHeader title={group?.role === 'owner' ? 'Group settings' : 'Membership'} subtitle={group?.name} onBack={() => navigation.goBack()} />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
@@ -76,7 +83,8 @@ export default function GroupSettingsScreen({ navigation, route }) {
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {group ? <View style={styles.card}>
-          <Text style={styles.label}>Membership</Text>
+          <Text style={styles.label}>Safety and membership</Text>
+          <PrimaryButton label="Report group" variant="ghost" disabled={busy} onPress={() => setReporting(true)} />
           <Text style={styles.helper}>Leaving won't delete your personal step history.</Text>
           <Text accessibilityRole="button" onPress={busy ? undefined : leave} style={styles.leave}>Leave group</Text>
         </View> : null}

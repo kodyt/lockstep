@@ -12,10 +12,10 @@ import { getGroups } from '../services/api'
 import { colors, radius, spacing } from '../theme'
 
 export default function GroupsScreen({ navigation }) {
-  const { user } = useApp()
+  const { user, moderationVersion } = useApp()
   const { syncIfDue } = useHealthSync()
   useFocusEffect(useCallback(() => { syncIfDue() }, [syncIfDue]))
-  const query = useGroupQuery(() => getGroups(user.id), user.id)
+  const query = useGroupQuery(() => getGroups(user.id), user.id + ':' + moderationVersion)
   const groups = query.data || []
   const openForm = mode => navigation.navigate('GroupForm', { mode })
   return <View style={styles.container}>

@@ -123,6 +123,7 @@ export default function App() {
   const [onboarding, setOnboarding] = useState(null)
   const [profileError, setProfileError] = useState('')
   const [profileAttempt, setProfileAttempt] = useState(0)
+  const [moderationVersion, setModerationVersion] = useState(0)
   const [linkError, setLinkError] = useState('')
   const [recovering, setRecovering] = useState(false)
   const [linkBusy, setLinkBusy] = useState(false)
@@ -279,7 +280,8 @@ export default function App() {
 
   return (
     <AppContext.Provider value={{
-      user,
+      user, moderationVersion,
+      notifyModerationChange: () => setModerationVersion(version => version + 1),
       setUser: updated => setUser(previous => previous?.id === updated?.id ? updated : previous)
     }}>
       <HealthSyncProvider key={user.id} userId={user.id}>

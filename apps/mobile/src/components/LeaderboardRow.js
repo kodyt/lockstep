@@ -1,7 +1,8 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { colors, radius, spacing } from '../theme'
 
-const LeaderboardRow = ({ rank, name, steps, daysSynced, daysInRange, highlight, weekly }) => {
+const LeaderboardRow = ({ rank, name, steps, daysSynced, daysInRange, highlight, weekly, onOptions, optionsDisabled }) => {
   const hasData = steps !== null
   const coverage = hasData && weekly && daysSynced < daysInRange ? `${daysSynced} of ${daysInRange} days synced` : null
   return (
@@ -17,6 +18,10 @@ const LeaderboardRow = ({ rank, name, steps, daysSynced, daysInRange, highlight,
         <Text style={[styles.steps, highlight && hasData && styles.firstText]}>{hasData ? steps.toLocaleString() : '—'}</Text>
         <Text style={styles.detail}>{hasData ? 'steps' : 'no data'}</Text>
       </View>
+      {onOptions ? <Pressable accessibilityRole="button" accessibilityLabel={'Options for ' + name} disabled={optionsDisabled}
+        onPress={onOptions} style={styles.options}>
+        <MaterialCommunityIcons name="dots-vertical" size={20} color={colors.textSecondary} />
+      </Pressable> : <View style={styles.options} />}
     </View>
   )
 }
@@ -32,6 +37,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
   total: { alignItems: 'flex-end', gap: 3 },
   steps: { fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'], color: colors.textPrimary },
+  options: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   detail: { fontSize: 11, color: colors.textSecondary }
 })
 export default LeaderboardRow

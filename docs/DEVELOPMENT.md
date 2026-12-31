@@ -30,6 +30,7 @@ iOS / React Native
 | `apps/mobile/src/services/progressStats.js` | Date and progress calculations |
 | `apps/mobile/ios/Lockstep/` | Tracked Swift/Objective-C bridge, AppDelegate, plist, entitlements, privacy manifest |
 | `apps/api/src/app.js`, `auth.js` | Canonical Express routes and verified user identity |
+| `apps/api/src/nameModeration.js` | Pure name validator shared with mobile forms and packaged for the Edge runtime |
 | `apps/api/src/stepDates.js`, `leaderboard.js`, `privacy.js` | Date logic, ranking and public policy/support content |
 | `supabase/functions/api/` | Edge gateway, credentials adapter and Deno configuration |
 | `apps/api/scripts/prepare-edge.js` | Generates Edge sources from the canonical API |
@@ -80,7 +81,7 @@ Use a physical iPhone to validate actual HealthKit reads, native permissions, de
 ### Auth and privacy
 
 - Every protected server operation verifies the Supabase user access token. Derive identity from that verified user, never trust a request-provided user ID; retain account-switch guards in the app.
-- Keep RLS and server-only access to application tables. Group membership and owner authorization must be checked on the server/RPC, including visibility of aggregate steps and invite codes.
+- Keep RLS and server-only access to application tables. Moderation reports and block relationships are service-only data. Never expose a public moderation queue. The database filters mutual blocks before computing rankings and checks new joins; see the [moderation runbook](MODERATION.md). Group membership and owner authorization must be checked on the server/RPC, including visibility of aggregate steps and invite codes.
 - Email verification and legacy recovery links use PKCE and the exact callbacks `lockstep://auth/confirm` and `lockstep://auth/recovery`. Open links on the initiating device to retain the verifier. Code-capable builds also verify six-digit reset codes with Supabase `verifyOtp({ type: "recovery", email, token })` and show the reset form only after the authenticated recovery event. Roll out the code-only recovery template after updating testers. Hosted SMTP and templates are configured independently; see [instructions](../supabase/templates/README.md).
 - Account deletion must remain a hard Auth deletion with transactional group ownership transfer and removal of personal data. Do not re-create deleted accounts with stale sessions.
 - Do not expose member emails, raw samples, tokens, invitation secrets or sensitive health records in UI, telemetry or logs. Review privacy manifest, disclosures and permissions when adding a data type.
@@ -112,7 +113,7 @@ EXPO_PUBLIC_API_BASE=https://bqsveejurodibwwutfaj.supabase.co/functions/v1/api/v
 git diff --check
 ```
 
-The Edge tests regenerate ignored sources under `supabase/functions/api/generated/`; edit `apps/api/src/` instead. Add focused regression tests for any changed API contract or pure calculation. Run the rollback-only group and deletion SQL smoke tests in an appropriate test database when modifying relevant SQL. For UI changes test small screens, navigation, pull-to-refresh, denied/no-data states, failed network requests, account switches, and actual data. A JS bundle/export or release preflight is not proof that a signed iOS build works.
+The Edge tests regenerate ignored sources under `supabase/functions/api/generated/`; edit `apps/api/src/` instead. Add focused regression tests for any changed API contract or pure calculation. Run the rollback-only moderation, group and deletion SQL smoke tests in an appropriate test database when modifying relevant SQL. For UI changes test small screens, navigation, pull-to-refresh, denied/no-data states, failed network requests, account switches, and actual data. A JS bundle/export or release preflight is not proof that a signed iOS build works.
 
 ## Production delivery
 

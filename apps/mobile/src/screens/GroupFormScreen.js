@@ -4,6 +4,7 @@ import GroupHeader from '../components/GroupHeader'
 import PrimaryButton from '../components/PrimaryButton'
 import { useApp } from '../context/AppContext'
 import { createGroup, joinGroup } from '../services/api'
+import { validateGroupName } from '../services/authValidation'
 import { colors, radius, spacing } from '../theme'
 
 const normalizeInvite = value => {
@@ -20,8 +21,9 @@ export default function GroupFormScreen({ navigation, route }) {
   const submit = async () => {
     if (saving.current) return
     const input = create ? value.trim() : normalizeInvite(value)
-    if (!input || (create ? input.length > 50 : input.length > 100 || /\s/.test(input))) {
-      setError(create ? 'Enter a group name of 1–50 characters.' : 'Paste a valid invitation code.')
+    const invalid = create ? validateGroupName(input) : (!input || input.length > 100 || /\s/.test(input)) && 'Paste a valid invitation code.'
+    if (invalid) {
+      setError(invalid)
       return
     }
     saving.current = true
@@ -38,7 +40,7 @@ export default function GroupFormScreen({ navigation, route }) {
     <GroupHeader title={create ? 'Create group' : 'Join group'} onBack={() => navigation.goBack()} />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        <Text style={styles.helper}>{create ? 'Create a private step competition. You can invite friends after creating the group.' : 'Paste a code or the full invitation from a group member. Members can see your daily and weekly step totals.'}</Text>
+        <Text style={styles.helper}>{create ? 'Create a private step competition with a respectful name. You can invite friends after creating the group.' : 'Paste a code or the full invitation from a group member. Members can see your daily and weekly step totals.'}</Text>
         <Text style={styles.label}>{create ? 'Group name' : 'Invitation code'}</Text>
         <TextInput style={styles.input} value={value} onChangeText={setValue} editable={!busy}
           accessibilityLabel={create ? 'Group name' : 'Invitation code'}

@@ -21,6 +21,7 @@ Use these values for the existing App Store Connect record. This is a draft for 
 - Privacy policy: https://bqsveejurodibwwutfaj.supabase.co/functions/v1/api/v1/privacy
 - Support URL: https://bqsveejurodibwwutfaj.supabase.co/functions/v1/api/v1/support
 - Support email: lockstephelp@gmail.com
+- Community guidelines: https://bqsveejurodibwwutfaj.supabase.co/functions/v1/api/v1/community-guidelines (after updated API deployment)
 - User privacy choices URL (optional): leave blank or link the privacy policy, which describes permissions, sync, and account deletion.
 - Marketing URL (optional): leave blank until a marketing site exists.
 
@@ -74,7 +75,7 @@ Select Yes, we collect data. Review third-party partner/SDK collection and servi
 - Contact Info: Name (display name), Email Address.
 - Health & Fitness: Health and Fitness (daily totals from Apple Health).
 - Identifiers: User ID.
-- User Content: Other User Content (group names and related invitation/group information).
+- User Content: Other User Content (group names, related invitation/group information and optional safety report text). Review linked block/report relationships and moderation activity against the current Apple privacy questionnaire and archive privacy manifest.
 
 No advertising, tracking, analytics SDK, payments, GPS routes, or raw HealthKit samples are intended. Check whether operational logs and the final archive privacy report require additional diagnostics or other declarations. Do not mark unverified categories as definitively uncollected. Complete the current Apple age-rating questionnaire truthfully: group names and display names are user-generated; private groups and invitation codes exist; no in-app text chat, gambling, or advertising is implemented. Apple determines the rating.
 
@@ -112,6 +113,6 @@ For internal TestFlight, create the Internal QA group and invite only your own A
 
 > Verify signup and password recovery on the same device, Apple Health sync, app behavior over cellular data, private group creation and joining, daily/weekly leaderboards, Progress history, and privacy/support links. Test account deletion only with disposable accounts.
 
-For eventual public App Review, provide working review credentials in Apple's secure review form, ensure custom SMTP sends to external addresses, review content/age-rating and export compliance answers, and verify the policy, support URL, native Apple Health permission, and account deletion using an actual signed release. Do not put review passwords or secrets in this repo or public description.
+For eventual public App Review, provide working review credentials in Apple's secure review form, ensure custom SMTP sends to external addresses, review content/age-rating and export compliance answers, and verify the policy, support URL, native Apple Health permission, and account deletion using an actual signed release. Do not put review passwords or secrets in this repo or public description. Once deployed and tested, provide reviewer instructions for report/block member from leaderboard options, Report group from group settings, unblock from Profile → Safety, and Community guidelines. Explain private reporting and operator review; see [moderation runbook](MODERATION.md).
 
 References: [Platform-version metadata](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/), [App privacy](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/), [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/).

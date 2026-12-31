@@ -1,10 +1,11 @@
 import express from 'express'
 import cors from 'cors'
 import { nanoid } from 'nanoid'
-import { authenticate, HttpError, isDisplayName, publicName } from './auth.js'
+import { authenticate, HttpError, publicName } from './auth.js'
 import { calendarDates, checkedToday, leaderboardWindow, validateHealthSync } from './stepDates.js'
 import { rankLeaderboard } from './leaderboard.js'
-import { privacyHtml, privacyText, supportText } from './privacy.js'
+import { privacyHtml, privacyText, supportText, communityGuidelinesText } from './privacy.js'
+import { nameValidation, publicGroupName } from './nameModeration.js'
 
 export function createApp(supabase, authClient = supabase, { privacyFormat = 'html' } = {}) {
   const app = express()
@@ -65,7 +66,7 @@ export function createApp(supabase, authClient = supabase, { privacyFormat = 'ht
 
   const mapGroup = (row, actorId, includeInvite = false) => ({
     id: row.id,
-    name: row.name,
+    name: publicGroupName(row.name),
     ownerId: row.owner_id,
     goalSteps: row.goal_steps,
     mode: row.mode,
@@ -83,7 +84,7 @@ export function createApp(supabase, authClient = supabase, { privacyFormat = 'ht
       // database errors (which may contain sensitive values) stay private.
       const known = {
         PT400: 'Enter a group name of 1–50 characters',
-        PT403: 'You do not have permission to do that in this group',
+        PT403: name === 'lockstep_join_group' ? 'This group is unavailable to join' : 'You do not have permission to do that in this group',
         PT404: name === 'lockstep_join_group' ? 'Invalid group invitation' : 'Profile not found',
         PT409: error.message === 'This group is full (50 members)' ? 'This group is full (50 members)' : 'You can join up to 20 groups'
       }
@@ -95,6 +96,28 @@ export function createApp(supabase, authClient = supabase, { privacyFormat = 'ht
     }
     return data
   }
+
+  const moderationRPC = async (name, params) => {
+    const { data, error } = await supabase.rpc(name, params)
+    if (error) {
+      const missing = ['PGRST202', '42883', '42P01'].includes(error.code)
+      if (missing) throw new HttpError(503, 'Safety features are temporarily unavailable. Please try again later.')
+      const known = {
+        PT400: 'Invalid safety request',
+        PT403: 'This group or member is unavailable',
+        PT429: name === 'lockstep_block_member'
+          ? 'Your block list is full. Manage blocked users in Profile.'
+          : 'Report limit reached. Please try again later or contact support.'
+      }
+      if (Object.hasOwn(known, error.code)) throw new HttpError(Number(error.code.slice(2)), known[error.code])
+      handleSupabaseError(error, 'Safety request failed')
+    }
+    return data
+  }
+
+  const safeId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
+    && /^[A-Za-z0-9_-]+$/.test(value)
+  const reportReasons = new Set(['inappropriate_name', 'harassment', 'impersonation', 'spam', 'other'])
 
   const fetchUserById = async (userId) => {
     const { data, error } = await supabase
@@ -268,6 +291,12 @@ export function createApp(supabase, authClient = supabase, { privacyFormat = 'ht
     res.type('text/plain').send(supportText(process.env.LOCKSTEP_SUPPORT_EMAIL))
   })
 
+  app.get('/v1/community-guidelines', (_req, res) => {
+    res.set('X-Content-Type-Options', 'nosniff')
+    res.set('Content-Security-Policy', "default-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+    res.type('text/plain').send(communityGuidelinesText(process.env.LOCKSTEP_SUPPORT_EMAIL))
+  })
+
   // Every v1 data route below this line requires a verified identity.
   app.use('/v1', authenticate(authClient))
 
@@ -302,7 +331,8 @@ export function createApp(supabase, authClient = supabase, { privacyFormat = 'ht
   app.patch('/v1/me', async (req, res) => {
     try {
       const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
-      if (!isDisplayName(name)) throw new HttpError(400, 'Enter a display name of 1–50 characters, not an email address')
+      const invalidName = nameValidation(name)
+      if (invalidName) throw new HttpError(400, invalidName)
       await ensureUser(req.authUser)
       const { data, error } = await supabase.from('users').update({ name })
         .eq('id', req.authUser.id).select('*').single()
@@ -589,9 +619,8 @@ export function createApp(supabase, authClient = supabase, { privacyFormat = 'ht
   app.patch('/v1/groups/:id', async (req, res) => {
     try {
       const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
-      if (!name || name.length > 50 || /[\u0000-\u001f\u007f]/.test(name)) {
-        throw new HttpError(400, 'Enter a group name of 1–50 characters')
-      }
+      const invalidName = nameValidation(name, 'group')
+      if (invalidName) throw new HttpError(400, invalidName)
       const result = await groupRPC('lockstep_rename_group', {
         p_user_id: req.authUser.id, p_group_id: req.params.id, p_name: name
       }, 'Failed to rename group')
@@ -604,9 +633,8 @@ export function createApp(supabase, authClient = supabase, { privacyFormat = 'ht
   app.post('/v1/groups', async (req, res) => {
     try {
       const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
-      if (!name || name.length > 50 || /[\u0000-\u001f\u007f]/.test(name)) {
-        throw new HttpError(400, 'Enter a group name of 1–50 characters')
-      }
+      const invalidName = nameValidation(name, 'group')
+      if (invalidName) throw new HttpError(400, invalidName)
       const user = await ensureUser(req.authUser)
       const row = await groupRPC('lockstep_create_group', { p_user_id: user.id, p_name: name }, 'Failed to create group')
       res.status(201).json(mapGroup(row, user.id))
@@ -653,6 +681,48 @@ export function createApp(supabase, authClient = supabase, { privacyFormat = 'ht
     } catch (error) {
       res.status(error.status || 500).json({ error: error.message })
     }
+  })
+
+  // Actor identity is always verified by authenticate(); targets are scoped
+  // to shared group membership inside the service-only database RPCs.
+  app.post('/v1/moderation/reports', async (req, res) => {
+    try {
+      const { groupId, targetUserId = null, reason, details = '' } = req.body || {}
+      if (!safeId(groupId) || (targetUserId !== null && (!safeId(targetUserId) || targetUserId === req.authUser.id))
+        || !reportReasons.has(reason) || typeof details !== 'string' || details.length > 300) {
+        throw new HttpError(400, 'Choose a valid report reason and target. Details must be 300 characters or fewer.')
+      }
+      const result = await moderationRPC('lockstep_report_content', {
+        p_user_id: req.authUser.id, p_group_id: groupId, p_target_user_id: targetUserId,
+        p_reason: reason, p_details: details.trim()
+      })
+      res.status(result.duplicate ? 200 : 201).json({ reported: true, duplicate: Boolean(result.duplicate) })
+    } catch (error) { res.status(error.status || 500).json({ error: error.message }) }
+  })
+  app.get('/v1/moderation/blocks', async (req, res) => {
+    try {
+      const rows = await moderationRPC('lockstep_list_blocks', { p_user_id: req.authUser.id })
+      res.json((rows || []).map(row => ({ userId: row.user_id, name: publicName(row.name), createdAt: row.created_at })))
+    } catch (error) { res.status(error.status || 500).json({ error: error.message }) }
+  })
+  app.post('/v1/moderation/blocks', async (req, res) => {
+    try {
+      const { groupId, targetUserId } = req.body || {}
+      if (!safeId(groupId) || !safeId(targetUserId) || targetUserId === req.authUser.id) {
+        throw new HttpError(400, 'Choose another member to block.')
+      }
+      await moderationRPC('lockstep_block_member', {
+        p_user_id: req.authUser.id, p_group_id: groupId, p_target_user_id: targetUserId
+      })
+      res.json({ blocked: true })
+    } catch (error) { res.status(error.status || 500).json({ error: error.message }) }
+  })
+  app.delete('/v1/moderation/blocks/:id', async (req, res) => {
+    try {
+      if (!safeId(req.params.id) || req.params.id === req.authUser.id) throw new HttpError(400, 'Invalid member.')
+      await moderationRPC('lockstep_unblock_member', { p_user_id: req.authUser.id, p_target_user_id: req.params.id })
+      res.json({ blocked: false })
+    } catch (error) { res.status(error.status || 500).json({ error: error.message }) }
   })
 
   app.get('/v1/leaderboard', async (req, res) => {

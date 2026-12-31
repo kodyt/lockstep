@@ -140,4 +140,6 @@ In Xcode select the existing `Lockstep` scheme, app target, correct paid Apple D
 
 - Home and Progress update: deploy the updated Edge Function separately with `npm run deploy:edge` to enable 30-day saved history; verify 7-/30-day chart totals, missing versus measured zero, streaks, goal ring, group shortcuts and old-API fallback. No new database migration is required for this update. Validate on a signed real-device build.
 
+- Moderation release candidate: validate the new database migration and rollback-only tests, then deploy the Edge Function and test the signed build for report/block/unblock flows, name filtering, guidelines and queue visibility. Assign an operator to review reports and contact support promptly. See [moderation runbook](MODERATION.md).
+
 - External TestFlight requires beta review when applicable. Submit only after all checks pass and privacy metadata is reviewed.

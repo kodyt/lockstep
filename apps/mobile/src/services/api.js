@@ -8,6 +8,7 @@ const hostedBase = projectUrl.startsWith('https://') ? `${projectUrl}/functions/
 const API_BASE = (__DEV__ ? configuredBase || 'http://localhost:4000/v1' : configuredBase?.startsWith('https://') ? configuredBase : hostedBase).replace(/\/$/, '')
 export const privacyPolicyUrl = () => `${API_BASE}/privacy`
 export const supportUrl = () => `${API_BASE}/support`
+export const communityGuidelinesUrl = () => `${API_BASE}/community-guidelines`
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -51,7 +52,8 @@ const request = async (path, { expectedUserId, ...options } = {}) => {
 
 // Identity is determined exclusively by the server from the access token.
 export const ensureUserRecord = () => request('/me')
-export const updateProfile = name => request('/me', {
+export const updateProfile = (name, expectedUserId) => request('/me', {
+  expectedUserId,
   method: 'PATCH',
   body: JSON.stringify({ name })
 })
@@ -91,3 +93,15 @@ export const uploadDailySteps = (userId, { today, entries }) => request('/steps/
   body: JSON.stringify({ userId, today, entries })
 })
 export const useGraceUnlock = () => request('/grace-unlock', { method: 'POST' })
+
+
+export const submitModerationReport = (report, expectedUserId) => request('/moderation/reports', {
+  expectedUserId, method: 'POST', body: JSON.stringify(report)
+})
+export const blockMember = (groupId, targetUserId, expectedUserId) => request('/moderation/blocks', {
+  expectedUserId, method: 'POST', body: JSON.stringify({ groupId, targetUserId })
+})
+export const getBlockedUsers = expectedUserId => request('/moderation/blocks', { expectedUserId })
+export const unblockMember = (targetUserId, expectedUserId) => request('/moderation/blocks/' + encodeURIComponent(targetUserId), {
+  expectedUserId, method: 'DELETE'
+})

@@ -35,7 +35,7 @@ The first TestFlight builds established the core experience:
 **Then: App Store readiness**
 
 - Validate the signed build on real devices, including fresh installation, authentication email and recovery, step sync, multiple accounts, groups, and account deletion.
-- Complete review-specific safety and moderation work for user-generated names and groups.
+- Review-specific safety is implemented in source: report members/groups, mutual blocking, name filtering, a moderator queue and community guidelines. Pending database, API and signed-build validation.
 - Verify privacy and support links, privacy declarations, review credentials, screenshots, and the final App Store submission.
 
 The 1.0 label describes the planned public release; the current native marketing version remains 0.1.0 until release versioning is updated.
@@ -77,6 +77,7 @@ Other references:
 - [Supabase migration and Edge Function deployment](supabase/README.md)
 - [Authentication email templates and SMTP configuration](supabase/templates/README.md)
 - [App Store listing and review preparation](docs/APP_STORE_LISTING.md)
+- [Moderation workflow and release checks](docs/MODERATION.md)
 
 ## Support
 

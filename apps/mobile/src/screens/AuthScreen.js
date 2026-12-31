@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native'
 import AuthLayout, { AuthButton, AuthEmailSent, AuthFeedback, AuthField, AuthHeading, AuthLink, authStyles } from '../components/AuthLayout'
 import { authInputProps } from '../components/authInputProps'
 import { supabase } from '../services/supabase'
-import { privacyPolicyUrl, supportUrl } from '../services/api'
+import { privacyPolicyUrl, supportUrl, communityGuidelinesUrl } from '../services/api'
 import { isValidEmail, validateName, validatePassword } from '../services/authValidation'
 
 export default function AuthScreen({ linkError = '' }) {
@@ -78,6 +78,7 @@ export default function AuthScreen({ linkError = '' }) {
   return <AuthLayout footer={<>
     <AuthLink onPress={() => openLink(privacyPolicyUrl(), 'privacy policy')}>Privacy policy</AuthLink>
     <AuthLink onPress={() => openLink(supportUrl(), 'support page')}>Contact support</AuthLink>
+    <AuthLink onPress={() => openLink(communityGuidelinesUrl(), 'community guidelines')}>Community guidelines</AuthLink>
   </>}>
     {sentTo ? <>
       <AuthEmailSent>
@@ -118,6 +119,7 @@ export default function AuthScreen({ linkError = '' }) {
       </> : <View style={{ alignItems: 'flex-end' }}>
         <AuthLink disabled={loading} onPress={() => navigation.navigate('ResetPassword', { email: email.trim() })}>Forgot password?</AuthLink>
       </View>}
+      {signup ? <Text style={authStyles.helper}>By creating an account, you agree to follow Lockstep’s community guidelines.</Text> : null}
       <AuthButton label={signup ? 'Create account' : 'Sign in'} busy={loading}
         busyLabel={signup ? 'Creating account…' : 'Signing in…'} onPress={submit} />
     </>}

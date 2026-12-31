@@ -9,8 +9,8 @@ import { colors, radius, spacing } from '../theme'
 
 export default function GroupInviteScreen({ navigation, route }) {
   const { groupId } = route.params
-  const { user } = useApp()
-  const query = useGroupQuery(() => getGroup(groupId, user.id), `${user.id}:${groupId}`)
+  const { user, moderationVersion } = useApp()
+  const query = useGroupQuery(() => getGroup(groupId, user.id), `${user.id}:${groupId}:${moderationVersion}`)
   const [shareError, setShareError] = useState('')
   const group = query.data
   const share = async () => {

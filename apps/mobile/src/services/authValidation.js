@@ -1,3 +1,5 @@
+import { nameValidation } from '../../../api/src/nameModeration.js'
+
 export const isValidEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 
 export const validatePassword = value => {
@@ -6,10 +8,5 @@ export const validatePassword = value => {
   return null
 }
 
-export const validateName = value => {
-  const trimmed = value.trim()
-  if (!trimmed || trimmed.length > 50 || trimmed.includes('@') || /[\u0000-\u001f\u007f]/.test(value)) {
-    return 'Enter a display name, not an email address (1–50 characters).'
-  }
-  return null
-}
+export const validateName = value => nameValidation(value)
+export const validateGroupName = value => nameValidation(value, 'group')
