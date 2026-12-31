@@ -18,7 +18,10 @@ if (env.EXPO_PUBLIC_API_BASE && !/^https:\/\/[^/]+\/.+/.test(env.EXPO_PUBLIC_API
 if (env.EXPO_PUBLIC_API_BASE && /localhost|127\.0\.0\.1|\.local(?:[:/]|$)/i.test(env.EXPO_PUBLIC_API_BASE)) fail('Release API cannot use a local host.')
 if (Object.keys(env).some(key => key.startsWith('EXPO_PUBLIC_') && /SECRET|SERVICE_ROLE|PASSWORD|PRIVATE_KEY/i.test(key))) fail('Remove server secrets from EXPO_PUBLIC_ variables.')
 const purposeKeys = ['NSHealthShareUsageDescription', 'NSHealthUpdateUsageDescription']
-const expoPlist = require('../app.json').expo.ios.infoPlist
+const expoConfig = require('../app.json').expo
+const expoPlist = expoConfig.ios.infoPlist
+const buildProperties = expoConfig.plugins.find(plugin => Array.isArray(plugin) && plugin[0] === 'expo-build-properties')
+if (buildProperties?.[1]?.ios?.enableSceneSupport !== true) fail('Expo SDK 57 requires ios.enableSceneSupport for iOS 27 launch.')
 for (const purpose of purposeKeys) {
   if (typeof expoPlist[purpose] !== 'string' || !expoPlist[purpose].trim()) fail(`Missing iOS HealthKit purpose string in app.json: ${purpose}`)
 }
@@ -26,6 +29,17 @@ if (process.platform === 'darwin') {
   const readPlist = file => JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', path.join(__dirname, '../ios/Lockstep', file)], { encoding: 'utf8' }))
   try {
     const nativePlist = readPlist('Info.plist')
+    const sceneManifest = nativePlist.UIApplicationSceneManifest
+    const applicationScenes = sceneManifest?.UISceneConfigurations?.UIWindowSceneSessionRoleApplication
+    if (sceneManifest?.UIApplicationSupportsMultipleScenes !== false || !Array.isArray(applicationScenes) ||
+        applicationScenes.length !== 1 || applicationScenes[0]?.UISceneDelegateClassName !== 'EXExpoAppSceneDelegate') {
+      fail('The native Info.plist must declare Expo single-window UIScene support for iOS 27.')
+    }
+    const appDelegate = fs.readFileSync(path.join(__dirname, '../ios/Lockstep/AppDelegate.swift'), 'utf8')
+    if (!/class AppDelegate:\s*ExpoAppDelegate,\s*ExpoReactNativeFactoryProvider\s*\{/.test(appDelegate) ||
+        /factory\.startReactNative\s*\(/.test(appDelegate) || /UIWindow\(frame:\s*UIScreen\.main\.bounds\)/.test(appDelegate)) {
+      fail('AppDelegate must provide the React Native factory and delegate window creation/startup to Expo scene support.')
+    }
     for (const purpose of purposeKeys) {
       if (typeof nativePlist[purpose] !== 'string' || !nativePlist[purpose].trim()) fail(`Missing native HealthKit purpose string: ${purpose}`)
       else if (nativePlist[purpose] !== expoPlist[purpose]) fail(`Native HealthKit purpose string differs from app.json: ${purpose}`)
