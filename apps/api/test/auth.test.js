@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { IncomingMessage, ServerResponse } from 'node:http'
 import { Socket } from 'node:net'
 import { createApp } from '../src/app.js'
-import { calendarDates, checkedToday } from '../src/stepDates.js'
+import { calendarDates, checkedToday, leaderboardWindow } from '../src/stepDates.js'
 import { rankLeaderboard } from '../src/leaderboard.js'
+import { privacyHtml, supportText } from '../src/privacy.js'
 
 // Exercise the real Express routes against a small in-memory Supabase double.
 // No Supabase credentials, paid services, or remote DB are needed.
@@ -84,7 +85,10 @@ const authUsers = {
 // In-memory stand-in for the PostgreSQL RPCs; database transactions and
 // permission grants are also covered by the rollback-only SQL smoke test.
 let serial = 0
-const rpc = async (name, params) => {
+let deletionReady = false
+let deletionFailure = false
+const deletedAccounts = []
+const rpc = async (name, params = {}) => {
   const { p_user_id: actor, p_group_id: groupId, p_invite_code: invite, p_start: start, p_end: end } = params
   const ok = data => ({ data, error: null })
   const fail = (code, message) => ({ data: null, error: { code, message } })
@@ -98,7 +102,14 @@ const rpc = async (name, params) => {
       ...(g.owner_id === actor ? { invite_code } : {}) }
   }
   switch (name) {
+    case 'lockstep_account_deletion_ready': return ok(deletionReady)
     case 'lockstep_list_groups': return ok(db.groups.filter(g => isMember(g.id)).map(rowForActor))
+    case 'lockstep_group_details':
+      return ok(group && isMember(groupId) ? { ...rowForActor(group), invite_code: group.invite_code } : null)
+    case 'lockstep_rename_group':
+      if (!group || group.owner_id !== actor || !isMember(groupId)) return fail('PT403', 'Only the group owner can rename the group')
+      group.name = params.p_name
+      return ok({ name: group.name })
     case 'lockstep_create_group': {
       assert.ok(db.users.some(row => row.id === actor))
       if (groupCount() >= 20) return fail('PT409', 'You can join up to 20 groups')
@@ -165,7 +176,14 @@ const fake = {
 
 // The privileged database client deliberately has no auth method: this
 // proves authenticated routes call the separately injected verifier.
-const app = createApp({ from: fake.from, rpc }, { auth: fake.auth })
+const app = createApp({ from: fake.from, rpc, auth: { admin: {
+  async deleteUser(id, softDelete) {
+    assert.equal(softDelete, false)
+    if (deletionFailure) return { error: { status: 500 } }
+    deletedAccounts.push(id)
+    return { error: null }
+  }
+} } }, { auth: fake.auth })
 // In-process request/response streams exercise Express middleware and routes
 // without binding a TCP port (also works in restricted CI sandboxes).
 const call = (path, { token, method = 'GET', body } = {}) => new Promise((resolve, reject) => {
@@ -209,6 +227,9 @@ test('health is public; every data route rejects unauthenticated requests', asyn
   }
   assert.equal((await call('/apps/app-b', { method: 'DELETE' })).status, 401)
   assert.equal((await call('/me', { method: 'PATCH', body: { name: 'A' } })).status, 401)
+  assert.equal((await call('/me', { method: 'DELETE', body: { confirm: 'DELETE' } })).status, 401)
+  assert.equal((await call('/privacy')).status, 200)
+  assert.equal((await call('/support')).status, 200)
 })
 
 test('invalid tokens are rejected and auth outages are distinguishable', async () => {
@@ -258,6 +279,7 @@ test('group lists, leaderboards and invitation codes are private', async () => {
   assert.equal((await call('/leaderboard', alice)).status, 400)
   assert.equal((await call('/leaderboard?scope=invalid&groupId=private-group', alice)).status, 400)
   assert.equal((await call('/leaderboard?groupId=private-group', bob)).status, 403)
+  assert.equal((await call('/groups/private-group', bob)).status, 403)
   assert.deepEqual((await call('/groups', bob)).body, [])
   assert.equal((await call('/groups', alice)).body[0].inviteCode, 'secret-invite')
   const result = await call('/leaderboard?groupId=private-group', alice)
@@ -285,6 +307,11 @@ test('joining requires valid secret rather than a known group id', async () => {
   const group = (await call('/groups', bob)).body[0]
   assert.equal(group.id, 'private-group')
   assert.equal(group.inviteCode, undefined)
+  const detail = await call('/groups/private-group', bob)
+  assert.equal(detail.status, 200)
+  assert.equal(detail.body.inviteCode, 'secret-invite')
+  assert.equal(detail.body.role, 'member')
+  assert.equal(detail.body.memberCount, 2)
   const board = await call('/leaderboard?scope=weekly&groupId=private-group', bob)
   assert.equal(board.status, 200)
   assert.deepEqual(board.body.entries, [
@@ -328,7 +355,7 @@ test('history distinguishes missing HealthKit data from measured zero and exclud
   assert.equal(body.history.find(row => row.date === days[2]).steps, null)
   assert.equal(body.history.find(row => row.date === days[3]).steps, 0)
   const result = await call('/leaderboard?scope=weekly&groupId=private-group', alice)
-  assert.equal(result.body.entries.find(row => row.userId === 'alice').steps, 8233)
+  assert.equal(result.body.entries.find(row => row.userId === 'alice').steps, new Date(today + 'T00:00:00Z').getUTCDay() === 1 ? 4900 : 8233)
 })
 
 test('calendar labels support leap days, daylight saving and local timezone boundaries', () => {
@@ -339,6 +366,33 @@ test('calendar labels support leap days, daylight saving and local timezone boun
   assert.throws(() => checkedToday('2026-12-28', now), /Invalid local date/)
 })
 
+
+test('calendar weeks begin Monday and end Sunday even across years', () => {
+  assert.deepEqual(leaderboardWindow('2026-12-30', 'weekly'), {
+    startDate: '2026-12-28', endDate: '2026-12-30', periodEndDate: '2027-01-03', daysInRange: 3
+  })
+  assert.deepEqual(leaderboardWindow('2027-01-04', 'weekly'), {
+    startDate: '2027-01-04', endDate: '2027-01-04', periodEndDate: '2027-01-10', daysInRange: 1
+  })
+  assert.deepEqual(leaderboardWindow('2027-01-03', 'weekly'), {
+    startDate: '2026-12-28', endDate: '2027-01-03', periodEndDate: '2027-01-03', daysInRange: 7
+  })
+  assert.deepEqual(leaderboardWindow('2027-01-03', 'daily'), {
+    startDate: '2027-01-03', endDate: '2027-01-03', periodEndDate: '2027-01-03', daysInRange: 1
+  })
+})
+
+test('current members can share group details but only the owner can rename', async () => {
+  const path = '/groups/private-group'
+  const change = (actor, name) => call(path, { ...actor, method: 'PATCH', body: { name } })
+  assert.equal((await call(path, { token: 'new-token' })).status, 403)
+  assert.equal((await change(bob, 'Not allowed')).status, 403)
+  for (const name of ['', 'x'.repeat(51), 'bad\u0000name']) assert.equal((await change(alice, name)).status, 400)
+  assert.deepEqual((await change(alice, '  Walking Friends  ')).body, { name: 'Walking Friends' })
+  assert.equal((await call(path, bob)).body.name, 'Walking Friends')
+  assert.equal((await call('/groups', bob)).body.find(g => g.id === 'private-group').name, 'Walking Friends')
+  assert.equal((await call(path, bob)).body.inviteCode, 'secret-invite')
+})
 
 test('group names validate, group mutations cannot impersonate another user', async () => {
   for (const name of ['', '  ', 'x'.repeat(51), 12, 'a\u0000b']) {
@@ -369,12 +423,19 @@ test('leaderboard uses the requested calendar window, ranks ties and real zero, 
   assert.deepEqual(daily.body.entries.map(e => [e.userId, e.steps, e.daysSynced, e.rank]), [
     ['alice', 3333, 1, 1], ['bob', 3333, 1, 1], ['new', 0, 1, 3], ['named', null, 0, null]
   ])
+  const elapsed = (new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7
+  const monday = calendarDates(today, elapsed + 1).at(-1)
+  // Records from last Sunday and a future calendar day must never count.
+  db.steps.push({ id: 'last-week', user_id: 'bob', date: calendarDates(today, elapsed + 2).at(-1), steps: 100000, source: 'healthkit' })
+  db.steps.push({ id: 'future-day', user_id: 'bob', date: new Date(Date.parse(today) + 86400000).toISOString().slice(0, 10), steps: 100000, source: 'healthkit' })
   const weekly = await call(`/leaderboard?groupId=private-group&scope=weekly&today=${today}`, alice)
-  assert.equal(weekly.body.startDate, calendarDates(today, 7).at(-1))
+  assert.equal(weekly.status, 200)
+  assert.equal(weekly.body.startDate, monday)
+  assert.equal(weekly.body.daysInRange, elapsed + 1)
   assert.equal(weekly.body.endDate, today)
-  assert.equal(weekly.body.entries.find(e => e.userId === 'alice').steps, 8233)
-  assert.equal(weekly.body.entries.find(e => e.userId === 'bob').steps, 10333)
-  assert.equal(weekly.body.entries.find(e => e.userId === 'alice').daysSynced, 3)
+  assert.equal(weekly.body.entries.find(e => e.userId === 'alice').steps, elapsed === 0 ? 4900 : 8233)
+  assert.equal(weekly.body.entries.find(e => e.userId === 'bob').steps, elapsed === 0 ? 7000 : 10333)
+  assert.equal(weekly.body.entries.find(e => e.userId === 'alice').daysSynced, 1 + Number(elapsed >= 1) + Number(elapsed >= 3))
   assert.equal(weekly.body.entries.find(e => e.userId === 'named').rank, null)
   assert.equal((await call('/leaderboard?groupId=private-group&today=1970-01-01', alice)).status, 400)
 })
@@ -385,6 +446,7 @@ test('only owners can rotate invitations; expired invitations cannot join', asyn
   const rotated = await call(path, { ...alice, method: 'POST' })
   assert.equal(rotated.status, 200)
   assert.notEqual(rotated.body.inviteCode, 'secret-invite')
+  assert.equal((await call('/groups/private-group', bob)).body.inviteCode, rotated.body.inviteCode)
   assert.equal((await call('/groups/join', { ...bob, method: 'POST', body: { inviteCode: 'secret-invite' } })).status, 404)
   assert.equal((await call('/groups/join', { ...bob, method: 'POST', body: { inviteCode: rotated.body.inviteCode.toUpperCase() } })).status, 200)
   assert.equal((await call('/groups', bob)).body.find(g => g.id === 'private-group').inviteCode, undefined)
@@ -396,6 +458,7 @@ test('leaving immediately revokes access and never deletes personal steps', asyn
   assert.deepEqual(left.body, { left: true, groupDeleted: false, ownershipTransferred: false })
   assert.equal((await call('/leaderboard?groupId=private-group', { token: 'named-token' })).status, 403)
   assert.deepEqual((await call('/groups', { token: 'named-token' })).body, [])
+  assert.equal((await call('/groups/private-group', { token: 'named-token' })).status, 403)
   assert.equal((await call('/groups/private-group/leave', { token: 'named-token', method: 'POST' })).status, 403)
   assert.equal(db.steps.length, before)
 })
@@ -428,4 +491,39 @@ test('rank positions are deterministic for ties regardless of database row order
       ['a', 100, 1], ['b', 100, 1], ['z', 0, 3], ['c', null, null]
     ])
   }
+})
+
+test('account deletion fails closed without migration, requires confirmation and uses verified identity', async () => {
+  const remove = body => call('/me', { ...alice, method: 'DELETE', body })
+  assert.equal((await remove({})).status, 400)
+  assert.equal((await remove({ confirm: 'DELETE' })).status, 503)
+  assert.deepEqual(deletedAccounts, [])
+  deletionReady = true
+  assert.equal((await remove({ confirm: 'DELETE', userId: 'bob' })).status, 403)
+  deletionFailure = true
+  assert.equal((await remove({ confirm: 'DELETE' })).status, 503)
+  assert.deepEqual(deletedAccounts, [])
+  deletionFailure = false
+  assert.deepEqual((await remove({ confirm: 'DELETE' })).body, { deleted: true })
+  assert.deepEqual(deletedAccounts, ['alice'])
+})
+
+test('privacy policy is public, describes HealthKit use and escapes untrusted contact configuration', () => {
+  const policy = privacyHtml('support@example.test')
+  assert.match(policy, /Lockstep Privacy Policy/)
+  assert.match(policy, /mailto:support@example.test/)
+  assert.match(policy, /Apple Health/)
+  assert.match(policy, /Delete account/)
+  assert.doesNotMatch(privacyHtml('<script>alert(1)</script>'), /<script>/)
+})
+
+
+test('public support page uses the approved email and contains safe help instructions', () => {
+  const support = supportText('<script>invalid</script>')
+  assert.match(support, /Lockstep Support/)
+  assert.match(support, /takadakod@gmail\.com/)
+  assert.match(support, /Forgot password/)
+  assert.match(support, /Delete account/)
+  assert.doesNotMatch(support, /<script>/)
+  assert.match(supportText('support@example.test'), /support@example\.test/)
 })

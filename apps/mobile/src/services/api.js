@@ -1,6 +1,13 @@
 import { supabase } from './supabase'
 
-const API_BASE = (process.env.EXPO_PUBLIC_API_BASE || 'http://localhost:4000/v1').replace(/\/$/, '')
+const configuredBase = process.env.EXPO_PUBLIC_API_BASE
+const projectUrl = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').replace(/\/$/, '')
+// Development retains the local Express server. A release build never sends
+// account/health data over HTTP or to the simulator's localhost.
+const hostedBase = projectUrl.startsWith('https://') ? `${projectUrl}/functions/v1/api/v1` : ''
+const API_BASE = (__DEV__ ? configuredBase || 'http://localhost:4000/v1' : configuredBase?.startsWith('https://') ? configuredBase : hostedBase).replace(/\/$/, '')
+export const privacyPolicyUrl = () => `${API_BASE}/privacy`
+export const supportUrl = () => `${API_BASE}/support`
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -10,6 +17,7 @@ export class ApiError extends Error {
 }
 
 const request = async (path, { expectedUserId, ...options } = {}) => {
+  if (!API_BASE) throw new ApiError('The release API is not configured.', 503)
   const { data, error } = await supabase.auth.getSession()
   if (error) throw new ApiError('Could not restore your session. Please sign in again.', 401)
   if (!data.session?.access_token) throw new ApiError('Please sign in to continue.', 401)
@@ -53,6 +61,10 @@ export const getApps = () => request('/apps')
 // Bind pending group actions to the account that initiated them. The API
 // still derives all identity from the verified token, never from the client.
 export const getGroups = expectedUserId => request('/groups', { expectedUserId })
+export const getGroup = (groupId, expectedUserId) => request(`/groups/${encodeURIComponent(groupId)}`, { expectedUserId })
+export const renameGroup = (groupId, name, expectedUserId) => request(`/groups/${encodeURIComponent(groupId)}`, {
+  expectedUserId, method: 'PATCH', body: JSON.stringify({ name })
+})
 export const createGroup = (name, expectedUserId) => request('/groups', {
   expectedUserId, method: 'POST', body: JSON.stringify({ name })
 })
@@ -66,12 +78,16 @@ export const getLeaderboard = (scope = 'daily', groupId, expectedUserId) => {
   if (!groupId) throw new ApiError('Select a group to view its leaderboard.', 400)
   return request(`/leaderboard?scope=${encodeURIComponent(scope)}&groupId=${encodeURIComponent(groupId)}&today=${localDateKey()}`, { expectedUserId })
 }
+export const deleteAccount = expectedUserId => request('/me', {
+  expectedUserId, method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE' })
+})
 export const getProfile = () => request(`/profile?today=${localDateKey()}`)
 export const getStepsToday = () => request(`/steps/today?today=${localDateKey()}`)
 export const uploadDailySteps = (userId, { today, entries }) => request('/steps/sync', {
   method: 'POST',
   // Expected identity prevents a pending read from uploading to a different
   // account if sign-out/sign-in occurs mid-sync. The server still verifies it.
+  expectedUserId: userId,
   body: JSON.stringify({ userId, today, entries })
 })
 export const useGraceUnlock = () => request('/grace-unlock', { method: 'POST' })

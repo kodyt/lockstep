@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import PrimaryButton from '../components/PrimaryButton'
 import ScreenHeader from '../components/ScreenHeader'
 import StatCard from '../components/StatCard'
-import ToggleRow from '../components/ToggleRow'
 import { useApp } from '../context/AppContext'
-import { getProfile, updateProfile } from '../services/api'
+import { deleteAccount, getProfile, privacyPolicyUrl, supportUrl, updateProfile } from '../services/api'
 import { useHealthSync } from '../context/HealthSyncContext'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { supabase } from '../services/supabase'
 import { colors, radius, spacing } from '../theme'
 
@@ -18,8 +18,8 @@ const ProfileScreen = () => {
   const [accountMessage, setAccountMessage] = useState('')
   const [profileError, setProfileError] = useState('')
   const [profileAttempt, setProfileAttempt] = useState(0)
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true)
-  const [groupUpdatesEnabled, setGroupUpdatesEnabled] = useState(true)
+  const [deleting, setDeleting] = useState(false)
+  const [deletionError, setDeletionError] = useState('')
   const health = useHealthSync()
 
   useEffect(() => {
@@ -48,6 +48,25 @@ const ProfileScreen = () => {
     }
   }
 
+  const confirmDelete = () => Alert.alert('Permanently delete your account?',
+    'Your Lockstep account, personal step history, and memberships will be deleted. Groups you own pass to remaining members or are removed if empty. Your Apple Health data stays on your iPhone. This cannot be undone.',
+    [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete account', style: 'destructive', onPress: async () => {
+      setDeleting(true)
+      setDeletionError('')
+      try {
+        await deleteAccount(user.id)
+        await AsyncStorage.multiRemove([`@lockstep/health-sync:${user.id}`, `@lockstep/health-sync:${user.id}:last-sync`, `@lockstep/onboarding-complete:${user.id}`]).catch(() => {})
+        const { error } = await supabase.auth.signOut({ scope: 'local' })
+        if (error) setDeletionError('Account deleted. Please log out to clear the local session.')
+      } catch (error) {
+        setDeletionError(error.message || 'Account deletion could not be confirmed.')
+      } finally { setDeleting(false) }
+    } }])
+  const openPrivacy = async () => {
+    try { await Linking.openURL(privacyPolicyUrl()) }
+    catch { setAccountMessage('Could not open the privacy policy.') }
+  }
+
   const history = profile?.history ?? []
 
   return (
@@ -64,7 +83,8 @@ const ProfileScreen = () => {
             maxLength={50}
             value={name}
             onChangeText={setName}
-            editable={!savingName}
+            editable={!savingName && !deleting}
+            autoCorrect={false} spellCheck={false} keyboardAppearance="dark" autoComplete="off" textContentType="none"
           />
           <PrimaryButton label={savingName ? 'Saving…' : 'Save display name'} onPress={saveName} />
           {accountMessage ? <Text style={styles.helper}>{accountMessage}</Text> : null}
@@ -113,19 +133,7 @@ const ProfileScreen = () => {
 
         <View style={styles.card}>
           <Text style={styles.label}>Settings</Text>
-          <ToggleRow
-            label="Progress reminders"
-            description="Get nudges when you're close to unlocking"
-            value={notificationsEnabled}
-            onChange={setNotificationsEnabled}
-          />
-          <ToggleRow
-            label="Group updates"
-            description="Notify me when my group hits a milestone"
-            value={groupUpdatesEnabled}
-            onChange={setGroupUpdatesEnabled}
-          />
-          <PrimaryButton label="Log out" variant="ghost" onPress={async () => {
+          <PrimaryButton label="Log out" variant="ghost" disabled={deleting} onPress={async () => {
             const { error } = await supabase.auth.signOut()
             if (error) setAccountMessage(error.message)
           }} />
@@ -133,7 +141,13 @@ const ProfileScreen = () => {
 
         <View style={styles.card}>
           <Text style={styles.label}>Legal</Text>
-          <Text style={styles.helper}>Privacy policy · Terms of service</Text>
+          <PrimaryButton label="Privacy policy" variant="ghost" onPress={openPrivacy} />
+          <PrimaryButton label="Contact support" variant="ghost" onPress={() => Linking.openURL(supportUrl()).catch(() => setAccountMessage('Could not open the support page.'))} />
+          <Text style={styles.helper}>Delete your Lockstep account and associated step history.</Text>
+          <Pressable accessibilityRole="button" disabled={deleting || health.busy} onPress={confirmDelete} style={{ padding: spacing.sm }}>
+            <Text style={{ color: colors.danger, fontWeight: '700', textAlign: 'center' }}>{deleting ? 'Deleting…' : 'Delete account'}</Text>
+          </Pressable>
+          {deletionError ? <Text style={{ color: colors.danger }}>{deletionError}</Text> : null}
         </View>
       </ScrollView>
     </View>

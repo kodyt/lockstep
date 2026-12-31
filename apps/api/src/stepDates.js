@@ -11,6 +11,18 @@ export function calendarDates(today, days) {
   const start = parseDateKey(today)
   return Array.from({ length: days }, (_, i) => new Date(start - i * 86400000).toISOString().slice(0, 10))
 }
+// Monday–Sunday calendar week; rankings include only elapsed dates.
+export function leaderboardWindow(today, scope) {
+  const day = parseDateKey(today)
+  const elapsed = scope === 'weekly' ? (new Date(day).getUTCDay() + 6) % 7 : 0
+  const label = millis => new Date(millis).toISOString().slice(0, 10)
+  return {
+    startDate: label(day - elapsed * 86400000),
+    endDate: today,
+    periodEndDate: label(day + (scope === 'weekly' ? 6 - elapsed : 0) * 86400000),
+    daysInRange: elapsed + 1
+  }
+}
 export function checkedToday(value, now = new Date()) {
   const utcToday = now.toISOString().slice(0, 10)
   if (value === undefined) return utcToday

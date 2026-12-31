@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import { supabase } from '../services/supabase'
+import { privacyPolicyUrl, supportUrl } from '../services/api'
 import { colors, radius, spacing } from '../theme'
 import { authInputProps } from '../components/authInputProps'
 
@@ -205,7 +206,12 @@ const AuthScreen = ({ linkError = '' }) => {
           </Pressable>
         ) : null}
 
-        <Text style={styles.helper}>You’ll stay signed in on this device.</Text>
+        <Pressable accessibilityRole="link" onPress={() => Linking.openURL(privacyPolicyUrl()).catch(() => setError('Could not open the privacy policy.'))}>
+          <Text style={styles.link}>Privacy policy</Text>
+        </Pressable>
+        <Pressable accessibilityRole="link" onPress={() => Linking.openURL(supportUrl()).catch(() => setError('Could not open the support page.'))}>
+          <Text style={styles.link}>Contact support</Text>
+        </Pressable>
       </View>
     </View>
   )

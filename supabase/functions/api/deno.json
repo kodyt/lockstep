@@ -1,0 +1,9 @@
+{
+  "nodeModulesDir": "none",
+  "imports": {
+    "express": "npm:express@4.22.1",
+    "cors": "npm:cors@2.8.6",
+    "nanoid": "npm:nanoid@5.1.16",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.101.1"
+  }
+}

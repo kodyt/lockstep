@@ -13,7 +13,7 @@ const OnboardingScreen = ({ onFinish }) => {
           Import your daily steps from Apple Health, including compatible devices that write steps there.
           Lockstep sends your daily totals for the past seven days to your account. Members of groups you join can see your totals.
         </Text>
-        <Text style={styles.body}>Screen Time access is optional and is not needed for step tracking.</Text>
+        <Text style={styles.body}>You can disconnect Apple Health at any time in Profile.</Text>
         {health.connected === true ? <Text style={styles.message}>Sync enabled on this device.</Text> : null}
         {health.message ? <Text style={styles.message}>{health.message}</Text> : null}
       </View>

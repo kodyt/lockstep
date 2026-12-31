@@ -9,8 +9,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import * as Linking from 'expo-linking'
 import HomeScreen from './src/screens/HomeScreen'
-import AppsScreen from './src/screens/AppsScreen'
+import AppsComingSoonScreen from './src/screens/AppsComingSoonScreen'
 import GroupsScreen from './src/screens/GroupsScreen'
+import GroupLeaderboardScreen from './src/screens/GroupLeaderboardScreen'
+import GroupSettingsScreen from './src/screens/GroupSettingsScreen'
+import GroupInviteScreen from './src/screens/GroupInviteScreen'
+import GroupFormScreen from './src/screens/GroupFormScreen'
 import ProfileScreen from './src/screens/ProfileScreen'
 import OnboardingScreen from './src/screens/OnboardingScreen'
 import AuthScreen from './src/screens/AuthScreen'
@@ -25,6 +29,7 @@ import PrimaryButton from './src/components/PrimaryButton'
 const Tab = createBottomTabNavigator()
 const Stack = createNativeStackNavigator()
 const AuthStack = createNativeStackNavigator()
+const GroupsStack = createNativeStackNavigator()
 const ONBOARDING_KEY = '@lockstep/onboarding-complete'
 
 const tabIcons = {
@@ -33,6 +38,16 @@ const tabIcons = {
   Leaderboard: 'trophy-variant-outline',
   Profile: 'account-circle'
 }
+
+const LeaderboardNavigator = () => (
+  <GroupsStack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+    <GroupsStack.Screen name="GroupDirectory" component={GroupsScreen} />
+    <GroupsStack.Screen name="GroupLeaderboard" component={GroupLeaderboardScreen} />
+    <GroupsStack.Screen name="GroupInvite" component={GroupInviteScreen} />
+    <GroupsStack.Screen name="GroupSettings" component={GroupSettingsScreen} />
+    <GroupsStack.Screen name="GroupForm" component={GroupFormScreen} />
+  </GroupsStack.Navigator>
+)
 
 const AppTabs = () => (
   <Tab.Navigator
@@ -65,23 +80,23 @@ const AppTabs = () => (
       }}
     />
     <Tab.Screen
-      name="Apps"
-      component={AppsScreen}
+      name="Leaderboard"
+      component={LeaderboardNavigator}
       options={{
         tabBarIcon: ({ focused, color }) => (
           <View style={[styles.iconBubble, focused && styles.iconBubbleActive]}>
-            <MaterialCommunityIcons name={tabIcons.Apps} size={22} color={color} />
+            <MaterialCommunityIcons name={tabIcons.Leaderboard} size={22} color={color} />
           </View>
         )
       }}
     />
     <Tab.Screen
-      name="Leaderboard"
-      component={GroupsScreen}
+      name="Apps"
+      component={AppsComingSoonScreen}
       options={{
         tabBarIcon: ({ focused, color }) => (
           <View style={[styles.iconBubble, focused && styles.iconBubbleActive]}>
-            <MaterialCommunityIcons name={tabIcons.Leaderboard} size={22} color={color} />
+            <MaterialCommunityIcons name={tabIcons.Apps} size={22} color={color} />
           </View>
         )
       }}

@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "node src/index.js",
     "test": "node test/auth.test.js",
-    "check:db": "node src/check-db.js"
+    "check:db": "node src/check-db.js",
+    "prepare:edge": "node scripts/prepare-edge.js",
+    "test:edge": "node scripts/test-edge.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

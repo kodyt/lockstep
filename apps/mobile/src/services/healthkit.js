@@ -3,7 +3,7 @@ import { uploadDailySteps } from './api'
 
 const health = () => {
   if (Platform.OS !== 'ios') throw new Error('Apple Health is available on iPhone only.')
-  const module = NativeModules.LockstepControls
+  const module = NativeModules.LockstepHealth || (__DEV__ ? NativeModules.LockstepControls : null)
   if (!module?.requestHealthAuthorization || !module?.getDailyStepTotals) {
     throw new Error('Rebuild the iOS app to install Apple Health synchronization.')
   }

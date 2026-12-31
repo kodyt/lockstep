@@ -7,50 +7,17 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		017F9A43FF264D3BA1C8B2C5 /* LockstepMonitor.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 423CC3BE80C7253861DF5268 /* LockstepMonitor.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
-		36CE5F831480EA4F7EFAF4CC /* ManagedSettings.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9CDC86DDC7F7DE620F7B27C3 /* ManagedSettings.framework */; };
 		3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */; };
 		575D21132D266A6BBBB3722D /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49A7406B359D6992FE8227A7 /* ExpoModulesProvider.swift */; };
-		6CFE48ABEE353F6CE0E1D717 /* LockstepHealthCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52E8E93F986420A068C47C7F /* LockstepHealthCoordinator.swift */; };
-		7B7B9FC73ECCF7EC21A4CCD1 /* LockstepActivityPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71F2E67E2A6C0178A5FBFE48 /* LockstepActivityPickerView.swift */; };
+		7A137228FE803AAC2B2B3469 /* LockstepMVPHealthModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FC7D557E9F5772CD5C2A400 /* LockstepMVPHealthModule.swift */; };
+		8587CFEAE48DDA21865E99F4 /* LockstepMVPHealthModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 9AC903035A629D0DFA4363E2 /* LockstepMVPHealthModule.m */; };
 		A56B99F911A9DA4CD801687E /* libPods-Lockstep.a in Frameworks */ = {isa = PBXBuildFile; fileRef = C1B86563C9EBE99AD2F6CF6D /* libPods-Lockstep.a */; };
-		A69FF5AB2150924AC265B6B5 /* LockstepSharedState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FCA6E438F03ACB3DC79F195 /* LockstepSharedState.swift */; };
-		AC96FBC8EBAE6E661C016D24 /* DeviceActivityMonitorExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04AF4967349BFEE12A059DC1 /* DeviceActivityMonitorExtension.swift */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
 		C2F00B6DE5A471E52860E155 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 1F222E9E02E1AF24CE601441 /* PrivacyInfo.xcprivacy */; };
-		C400C7322D6DBF56ED9610DB /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 074BCEECC9D731892879D4FD /* Foundation.framework */; };
-		CC2CE2F666CDA796C6D7C9DF /* LockstepSharedState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FCA6E438F03ACB3DC79F195 /* LockstepSharedState.swift */; };
-		D7D5FD65BF2F8BA1CC0135C3 /* LockstepControlsModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58600ECE5F17C3E77D603B7E /* LockstepControlsModule.swift */; };
-		DC63FC630DD819A392D81DED /* FamilyControls.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C5C829D6176776022A27DE85 /* FamilyControls.framework */; };
-		EAF1DB36E2134DFAC0BCB7F0 /* LockstepControlsModule.m in Sources */ = {isa = PBXBuildFile; fileRef = A13AB2583A348A47F5D4FDB1 /* LockstepControlsModule.m */; };
-		F054916CE8D28B2FEDA8BE2B /* DeviceActivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C9A77DB92C67C9352EAF9CE4 /* DeviceActivity.framework */; };
+		DFA6840498C45ADA3B639A74 /* LockstepMVPHealthCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 685EBBBAA4703C9B18C3C167 /* LockstepMVPHealthCoordinator.swift */; };
 		F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748412D0307B40044C1D9 /* AppDelegate.swift */; };
 /* End PBXBuildFile section */
-
-/* Begin PBXContainerItemProxy section */
-		8A370E195BC6F1BCDF1F8BFA /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 83CBB9F71A601CBA00E9B192 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 358FB2406F80D8A025D4FB70;
-			remoteInfo = LockstepMonitor;
-		};
-/* End PBXContainerItemProxy section */
-
-/* Begin PBXCopyFilesBuildPhase section */
-		0201C821FFC557C5D7FC4AB1 /* Embed App Extensions */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				017F9A43FF264D3BA1C8B2C5 /* LockstepMonitor.appex in Embed App Extensions */,
-			);
-			name = "Embed App Extensions";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		04AF4967349BFEE12A059DC1 /* DeviceActivityMonitorExtension.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeviceActivityMonitorExtension.swift; sourceTree = "<group>"; };
@@ -59,8 +26,8 @@
 		13B07F961A680F5B00A75B9A /* Lockstep.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Lockstep.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = Lockstep/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = Lockstep/Info.plist; sourceTree = "<group>"; };
-		1F222E9E02E1AF24CE601441 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; name = PrivacyInfo.xcprivacy; path = Lockstep/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		423CC3BE80C7253861DF5268 /* LockstepMonitor.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LockstepMonitor.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		1F222E9E02E1AF24CE601441 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; name = PrivacyInfo.xcprivacy; path = Lockstep/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		1FC7D557E9F5772CD5C2A400 /* LockstepMVPHealthModule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LockstepMVPHealthModule.swift; path = Lockstep/LockstepMVPHealthModule.swift; sourceTree = "<group>"; };
 		49A7406B359D6992FE8227A7 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-Lockstep/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		4A047946F4A109CC5EEAE2A4 /* Pods-Lockstep.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Lockstep.debug.xcconfig"; path = "Target Support Files/Pods-Lockstep/Pods-Lockstep.debug.xcconfig"; sourceTree = "<group>"; };
 		4A8DD9BE368BDCAD033A76CF /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -68,7 +35,9 @@
 		52E8E93F986420A068C47C7F /* LockstepHealthCoordinator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LockstepHealthCoordinator.swift; path = Lockstep/LockstepHealthCoordinator.swift; sourceTree = "<group>"; };
 		58600ECE5F17C3E77D603B7E /* LockstepControlsModule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LockstepControlsModule.swift; path = Lockstep/LockstepControlsModule.swift; sourceTree = "<group>"; };
 		5AE79AD7957E04BD9EE68D2C /* LockstepMonitor.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = LockstepMonitor.entitlements; sourceTree = "<group>"; };
+		685EBBBAA4703C9B18C3C167 /* LockstepMVPHealthCoordinator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LockstepMVPHealthCoordinator.swift; path = Lockstep/LockstepMVPHealthCoordinator.swift; sourceTree = "<group>"; };
 		71F2E67E2A6C0178A5FBFE48 /* LockstepActivityPickerView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LockstepActivityPickerView.swift; path = Lockstep/LockstepActivityPickerView.swift; sourceTree = "<group>"; };
+		9AC903035A629D0DFA4363E2 /* LockstepMVPHealthModule.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = LockstepMVPHealthModule.m; path = Lockstep/LockstepMVPHealthModule.m; sourceTree = "<group>"; };
 		9CDC86DDC7F7DE620F7B27C3 /* ManagedSettings.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ManagedSettings.framework; path = System/Library/Frameworks/ManagedSettings.framework; sourceTree = SDKROOT; };
 		A13AB2583A348A47F5D4FDB1 /* LockstepControlsModule.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = LockstepControlsModule.m; path = Lockstep/LockstepControlsModule.m; sourceTree = "<group>"; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = Lockstep/SplashScreen.storyboard; sourceTree = "<group>"; };
@@ -90,17 +59,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		6871950F4F08388116167389 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				C400C7322D6DBF56ED9610DB /* Foundation.framework in Frameworks */,
-				F054916CE8D28B2FEDA8BE2B /* DeviceActivity.framework in Frameworks */,
-				DC63FC630DD819A392D81DED /* FamilyControls.framework in Frameworks */,
-				36CE5F831480EA4F7EFAF4CC /* ManagedSettings.framework in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -119,6 +77,9 @@
 				52E8E93F986420A068C47C7F /* LockstepHealthCoordinator.swift */,
 				4FCA6E438F03ACB3DC79F195 /* LockstepSharedState.swift */,
 				1F222E9E02E1AF24CE601441 /* PrivacyInfo.xcprivacy */,
+				685EBBBAA4703C9B18C3C167 /* LockstepMVPHealthCoordinator.swift */,
+				1FC7D557E9F5772CD5C2A400 /* LockstepMVPHealthModule.swift */,
+				9AC903035A629D0DFA4363E2 /* LockstepMVPHealthModule.m */,
 			);
 			name = Lockstep;
 			sourceTree = "<group>";
@@ -142,7 +103,6 @@
 				4A047946F4A109CC5EEAE2A4 /* Pods-Lockstep.debug.xcconfig */,
 				095B23C5FE155E077AA4D01A /* Pods-Lockstep.release.xcconfig */,
 			);
-			name = Pods;
 			path = Pods;
 			sourceTree = "<group>";
 		};
@@ -173,7 +133,6 @@
 			isa = PBXGroup;
 			children = (
 				13B07F961A680F5B00A75B9A /* Lockstep.app */,
-				423CC3BE80C7253861DF5268 /* LockstepMonitor.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -202,7 +161,6 @@
 				4A8DD9BE368BDCAD033A76CF /* Info.plist */,
 				5AE79AD7957E04BD9EE68D2C /* LockstepMonitor.entitlements */,
 			);
-			name = LockstepMonitor;
 			path = LockstepMonitor;
 			sourceTree = "<group>";
 		};
@@ -237,35 +195,16 @@
 				00DD1BFF1BD5951E006B06BC /* Bundle React Native code and images */,
 				800E24972A6A228C8D4807E9 /* [CP] Copy Pods Resources */,
 				3FEC02A1A9D943D792CACCFE /* [Expo Dev Launcher] Strip Local Network Keys for Release */,
-				0201C821FFC557C5D7FC4AB1 /* Embed App Extensions */,
 				66BE0D40B3A8B0FD3CB65355 /* [CP] Embed Pods Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				78DCFEFC628E077EC2039DF5 /* PBXTargetDependency */,
 			);
 			name = Lockstep;
 			productName = Lockstep;
 			productReference = 13B07F961A680F5B00A75B9A /* Lockstep.app */;
 			productType = "com.apple.product-type.application";
-		};
-		358FB2406F80D8A025D4FB70 /* LockstepMonitor */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 3EC6958DF4C131FDC6D39597 /* Build configuration list for PBXNativeTarget "LockstepMonitor" */;
-			buildPhases = (
-				F9232308CC7242EBA1C4E944 /* Sources */,
-				6871950F4F08388116167389 /* Frameworks */,
-				123DCF3B5EF17948AD132499 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			name = LockstepMonitor;
-			productName = LockstepMonitor;
-			productReference = 423CC3BE80C7253861DF5268 /* LockstepMonitor.appex */;
-			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -277,6 +216,7 @@
 				TargetAttributes = {
 					13B07F861A680F5B00A75B9A = {
 						LastSwiftMigration = 1250;
+						ProvisioningStyle = Automatic;
 					};
 				};
 			};
@@ -294,19 +234,11 @@
 			projectRoot = "";
 			targets = (
 				13B07F861A680F5B00A75B9A /* Lockstep */,
-				358FB2406F80D8A025D4FB70 /* LockstepMonitor */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		123DCF3B5EF17948AD132499 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		13B07F8E1A680F5B00A75B9A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -472,34 +404,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */,
-				7B7B9FC73ECCF7EC21A4CCD1 /* LockstepActivityPickerView.swift in Sources */,
-				EAF1DB36E2134DFAC0BCB7F0 /* LockstepControlsModule.m in Sources */,
-				D7D5FD65BF2F8BA1CC0135C3 /* LockstepControlsModule.swift in Sources */,
-				6CFE48ABEE353F6CE0E1D717 /* LockstepHealthCoordinator.swift in Sources */,
-				CC2CE2F666CDA796C6D7C9DF /* LockstepSharedState.swift in Sources */,
 				575D21132D266A6BBBB3722D /* ExpoModulesProvider.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		F9232308CC7242EBA1C4E944 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				AC96FBC8EBAE6E661C016D24 /* DeviceActivityMonitorExtension.swift in Sources */,
-				A69FF5AB2150924AC265B6B5 /* LockstepSharedState.swift in Sources */,
+				DFA6840498C45ADA3B639A74 /* LockstepMVPHealthCoordinator.swift in Sources */,
+				7A137228FE803AAC2B2B3469 /* LockstepMVPHealthModule.swift in Sources */,
+				8587CFEAE48DDA21865E99F4 /* LockstepMVPHealthModule.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
-
-/* Begin PBXTargetDependency section */
-		78DCFEFC628E077EC2039DF5 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			name = LockstepMonitor;
-			target = 358FB2406F80D8A025D4FB70 /* LockstepMonitor */;
-			targetProxy = 8A370E195BC6F1BCDF1F8BFA /* PBXContainerItemProxy */;
-		};
-/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		13B07F941A680F5B00A75B9A /* Debug */ = {
@@ -509,20 +421,24 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Lockstep/Lockstep.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = LJ26R8H763;
 				ENABLE_BITCODE = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
 					"FB_SONARKIT_ENABLED=1",
 				);
 				INFOPLIST_FILE = Lockstep/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Lockstep;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.4;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 0.1.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -546,15 +462,19 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Lockstep/Lockstep.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = LJ26R8H763;
 				INFOPLIST_FILE = Lockstep/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Lockstep;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.4;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 0.1.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -567,61 +487,6 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VERSIONING_SYSTEM = "apple-generic";
-			};
-			name = Release;
-		};
-		48950A3DF527955B73152D5F /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_ENTITLEMENTS = LockstepMonitor/LockstepMonitor.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = LockstepMonitor/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				MARKETING_VERSION = 0.1.0;
-				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_DEBUG";
-				PRODUCT_BUNDLE_IDENTIFIER = com.kt2102.lockstep.monitor;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Debug;
-		};
-		6397B1999F848058EB26560C /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_ENTITLEMENTS = LockstepMonitor/LockstepMonitor.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = LockstepMonitor/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				MARKETING_VERSION = 0.1.0;
-				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
-				PRODUCT_BUNDLE_IDENTIFIER = com.kt2102.lockstep.monitor;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
 		};
@@ -769,15 +634,6 @@
 			buildConfigurations = (
 				13B07F941A680F5B00A75B9A /* Debug */,
 				13B07F951A680F5B00A75B9A /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		3EC6958DF4C131FDC6D39597 /* Build configuration list for PBXNativeTarget "LockstepMonitor" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				6397B1999F848058EB26560C /* Release */,
-				48950A3DF527955B73152D5F /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

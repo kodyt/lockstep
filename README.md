@@ -1,5 +1,7 @@
 # Lockstep
 
+App Store title: **Lockstep: Step Challenges**.
+
 An iOS-first Expo/React Native app for Apple Health step tracking and private
 group leaderboards. Screen Time integration remains in the prototype; the
 social step-tracking MVP is the priority.
@@ -165,7 +167,7 @@ Protected API (bearer access token required):
 | POST | `/v1/groups/join` | Join with `{ "inviteCode": "..." }` |
 | POST | `/v1/groups/:id/leave` | Leave; transfer ownership or remove empty group |
 | POST | `/v1/groups/:id/invite/rotate` | Owner-only invitation rotation |
-| GET | `/v1/leaderboard?scope=daily&groupId=...&today=YYYY-MM-DD` | Member-only, ranked daily or rolling weekly totals |
+| GET | `/v1/leaderboard?scope=daily&groupId=...&today=YYYY-MM-DD` | Member-only, ranked daily or calendar weekly totals |
 
 `POST /v1/users/ensure` and `POST /v1/groups/:id/join` remain compatibility
 routes but require a valid access token, and group join requires the secret.
@@ -227,13 +229,13 @@ real HealthKit data and the physical-device build require device verification.
 On an **existing** Supabase project, run the entire contents of
 [`apps/api/supabase/migrations/20261230_groups_and_leaderboards.sql`](apps/api/supabase/migrations/20261230_groups_and_leaderboards.sql)
 (or the updated full `schema.sql`) in the SQL Editor. This installs server-only
-RPCs and an index; it does not remove existing profiles or steps. Restart the
+RPCs and an index; it does not remove existing profiles or steps. Also apply the group experience and account deletion migrations documented in [the release plan](docs/RELEASE.md). Restart the
 API. No new native module or npm package is needed for these phases.
 
 - From Leaderboard, create a named private group or join using an invitation
   code. The Share button opens the iOS share sheet; the recipient can paste
   either the code or the entire shared message into Join group.
-- Owners have the invitation and can invalidate old codes without affecting
+- All current group members can retrieve and share an invitation from the group detail screen. Owners can rename groups and invalidate old codes without affecting
   current members. A group ID alone is insufficient to join. Existing members
   can repeat a join safely. MVP limits: 20 groups per account, 50 members per
   group. Group names are 1–50 characters.
@@ -242,7 +244,7 @@ API. No new native module or npm package is needed for these phases.
   remains, the group is removed. Personal historical step data is retained.
   These operations run in PostgreSQL transactions, not multiple API writes.
 - **Today** compares the same calendar date label for each group member.
-  **Last 7 days** is a rolling seven-day period, not a Monday-to-Sunday week.
+  **This week** is Monday through Sunday, counted through the current local date.
   The viewer's device date anchors the window (validated against UTC); near
   midnight, viewers in different time zones can see different windows. Steps
   are bucketed on each member's device-local dates. A group-wide time zone or
@@ -266,7 +268,7 @@ npm --workspace apps/api test
 For actual PostgreSQL verification, apply the migration and execute the entire
 [`apps/api/supabase/tests/groups_smoke.sql`](apps/api/supabase/tests/groups_smoke.sql)
 script in the SQL Editor. It checks role grants, creation, idempotent joins,
-private access, measured zero, missing data, rolling totals, invite rotation,
+private access, measured zero, missing data, date-window totals, invite rotation,
 owner transfer and final departure. All synthetic records are rolled back.
 Use a separate test project for tests expected to change data persistently.
 A group named **Lockstep QA Walkers** was created in the live project for a
@@ -283,14 +285,28 @@ simulator smoke test; this is dummy data, not real HealthKit measurements.
 - Phase 3: private groups, creation, invitation sharing/rotation, joining,
   leaving and ownership transfer implemented. Live group creation and the
   native share sheet verified in simulator; SQL rollback smoke test passed.
-- Phase 4: private daily/rolling weekly leaderboard, tied ranks, missing-data
+- Phase 4: private daily/calendar weekly leaderboard, tied ranks, missing-data
   distinction, coverage and refresh implemented. Both periods verified with
   live Supabase; multi-device real-step competition still needs TestFlight.
 - Phase 5: HTTPS API deployment, privacy, account deletion, remove Screen Time
   capability/extension from the MVP distribution build, and TestFlight.
 
-The backend runs locally for development at no additional cost. A remotely
-accessible API is still required before friends can use the app away from your
-local network. We can evaluate Supabase Edge Functions or a suitable free
-Express host before release. Free hosting has availability/usage limits and
-should not be presented as guaranteed uptime.
+The backend runs locally for development at no additional cost. The Supabase
+Edge Function deployment adapter reuses that same API via the existing linked
+project. The function still needs to be deployed and validated over HTTPS
+before friends can use the app away from the local network. Free hosting has
+availability/usage limits and should not be presented as guaranteed uptime.
+
+## Phase 5: Deployment and TestFlight
+
+From the repository root, with the Supabase CLI linked and Deno installed:
+
+```sh
+npm --workspace apps/api test
+npm --workspace apps/api run test:edge
+npm run deploy:edge # repeats both checks, then prompts for cloud deployment
+```
+
+The function is named `api` and its entry point is `supabase/functions/api/index.ts`. The released app uses `https://bqsveejurodibwwutfaj.supabase.co/functions/v1/api/v1`; local development still uses the local API.
+
+See [the release plan and verification checklist](docs/RELEASE.md) for hosted smoke tests, release configuration, database migrations, account deletion, native HealthKit build and TestFlight.

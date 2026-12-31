@@ -8,7 +8,8 @@
     "dev:api": "npm --workspace apps/api run dev",
     "dev:mobile": "npm --workspace apps/mobile run dev",
     "ios:mobile": "npm --workspace apps/mobile run ios",
-    "postinstall": "node apps/mobile/scripts/patch-expo-modules-jsi.js"
+    "postinstall": "node apps/mobile/scripts/patch-expo-modules-jsi.js",
+    "deploy:edge": "npm --workspace apps/api test && npm --workspace apps/api run test:edge && npx supabase functions deploy api --use-api"
   },
   "overrides": {
     "react": "19.2.3",

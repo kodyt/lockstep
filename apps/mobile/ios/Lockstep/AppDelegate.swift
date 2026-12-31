@@ -20,10 +20,6 @@ class AppDelegate: ExpoAppDelegate {
     reactNativeDelegate = delegate
     reactNativeFactory = factory
 
-    LockstepHealthCoordinator.shared.startObserving()
-    try? LockstepSharedState.scheduleDailyReset()
-    LockstepSharedState.applyShield()
-
 #if os(iOS) || os(tvOS)
     window = UIWindow(frame: UIScreen.main.bounds)
     factory.startReactNative(

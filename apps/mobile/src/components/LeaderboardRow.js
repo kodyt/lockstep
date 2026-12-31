@@ -1,9 +1,9 @@
 import { StyleSheet, Text, View } from 'react-native'
 import { colors, radius, spacing } from '../theme'
 
-const LeaderboardRow = ({ rank, name, steps, daysSynced, role, highlight, weekly }) => {
+const LeaderboardRow = ({ rank, name, steps, daysSynced, daysInRange, highlight, weekly }) => {
   const hasData = steps !== null
-  const coverage = !hasData ? 'No steps synced' : weekly ? `${daysSynced} of 7 days synced` : null
+  const coverage = hasData && weekly && daysSynced < daysInRange ? `${daysSynced} of ${daysInRange} days synced` : null
   return (
     <View style={[styles.row, highlight && styles.highlight]}>
       <View style={[styles.rankBox, rank === 1 && styles.firstRank]}>
@@ -11,7 +11,7 @@ const LeaderboardRow = ({ rank, name, steps, daysSynced, role, highlight, weekly
       </View>
       <View style={styles.copy}>
         <Text style={styles.name} numberOfLines={2}>{name}{highlight ? ' (you)' : ''}</Text>
-        {role === 'owner' || coverage ? <Text style={styles.detail}>{[role === 'owner' ? 'Owner' : null, coverage].filter(Boolean).join(' · ')}</Text> : null}
+        {coverage ? <Text style={styles.detail}>{coverage}</Text> : null}
       </View>
       <View style={styles.total}>
         <Text style={[styles.steps, highlight && hasData && styles.firstText]}>{hasData ? steps.toLocaleString() : '—'}</Text>

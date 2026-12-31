@@ -15,3 +15,20 @@ node_modules.stale/
 
 # Duplicate Android files created with a " 2" suffix.
 apps/mobile/android/* 2*
+
+# Accidental duplicate iOS directory and screen copies (not build inputs).
+/apps/mobile/ios 2/
+/apps/mobile/src/screens/* 2.js
+
+# Keep environment overrides out of Git; examples are safe templates.
+.env.*
+!.env.example
+
+# Generated Edge Function source (rebuild before deploying).
+supabase/functions/api/generated/
+apps/api/supabase/functions/lockstep-api/generated/
+apps/api/supabase/.temp/
+
+# Edge Function credentials and local environment overrides.
+supabase/functions/.env*
+supabase/functions/api/.env*

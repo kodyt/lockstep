@@ -2,10 +2,11 @@ import express from 'express'
 import cors from 'cors'
 import { nanoid } from 'nanoid'
 import { authenticate, HttpError, isDisplayName, publicName } from './auth.js'
-import { calendarDates, checkedToday, validateHealthSync } from './stepDates.js'
+import { calendarDates, checkedToday, leaderboardWindow, validateHealthSync } from './stepDates.js'
 import { rankLeaderboard } from './leaderboard.js'
+import { privacyHtml, privacyText, supportText } from './privacy.js'
 
-export function createApp(supabase, authClient = supabase) {
+export function createApp(supabase, authClient = supabase, { privacyFormat = 'html' } = {}) {
   const app = express()
   app.disable('x-powered-by')
 
@@ -62,7 +63,7 @@ export function createApp(supabase, authClient = supabase) {
     name: row.name
   })
 
-  const mapGroup = (row, actorId) => ({
+  const mapGroup = (row, actorId, includeInvite = false) => ({
     id: row.id,
     name: row.name,
     ownerId: row.owner_id,
@@ -72,7 +73,7 @@ export function createApp(supabase, authClient = supabase) {
     role: row.owner_id === actorId ? 'owner' : 'member',
     memberCount: Number(row.member_count),
     optOutOfUnlock: Boolean(row.opt_out_of_unlock),
-    ...(row.owner_id === actorId && row.invite_code ? { inviteCode: row.invite_code } : {})
+    ...((includeInvite || row.owner_id === actorId) && row.invite_code ? { inviteCode: row.invite_code } : {})
   })
 
   const groupRPC = async (name, params, message) => {
@@ -253,7 +254,21 @@ export function createApp(supabase, authClient = supabase) {
     res.json({ ok: true, time: new Date().toISOString() })
   })
 
-  // Every v1 route below this line requires a verified identity.
+  app.get('/v1/privacy', (req, res) => {
+    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
+    res.set('X-Content-Type-Options', 'nosniff')
+    const email = process.env.LOCKSTEP_SUPPORT_EMAIL
+    if (privacyFormat === 'text') return res.type('text/plain').send(privacyText(email))
+    res.type('html').send(privacyHtml(email))
+  })
+
+  app.get('/v1/support', (_req, res) => {
+    res.set('X-Content-Type-Options', 'nosniff')
+    res.set('Content-Security-Policy', "default-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+    res.type('text/plain').send(supportText(process.env.LOCKSTEP_SUPPORT_EMAIL))
+  })
+
+  // Every v1 data route below this line requires a verified identity.
   app.use('/v1', authenticate(authClient))
 
   // Keep the compatibility route while moving the client to /me.
@@ -266,6 +281,23 @@ export function createApp(supabase, authClient = supabase) {
   }
   app.get('/v1/me', getMe)
   app.post('/v1/users/ensure', getMe)
+
+  app.delete('/v1/me', async (req, res) => {
+    try {
+      if (req.body?.confirm !== 'DELETE') throw new HttpError(400, 'Confirm account deletion first')
+      // Do not call Auth without the transactional cleanup migration in place.
+      const { data: ready, error: checkError } = await supabase.rpc('lockstep_account_deletion_ready')
+      if (checkError || ready !== true) throw new HttpError(503, 'Account deletion is temporarily unavailable. Please try again later.')
+      const { error } = await supabase.auth.admin.deleteUser(req.authUser.id, false)
+      if (error) {
+        if (process.env.NODE_ENV !== 'test') console.error('Account deletion failed', { status: error.status, code: error.code })
+        throw new HttpError(503, 'Could not delete your account. Please try again.')
+      }
+      res.json({ deleted: true })
+    } catch (error) {
+      res.status(error.status || 500).json({ error: error.message })
+    }
+  })
 
   app.patch('/v1/me', async (req, res) => {
     try {
@@ -537,6 +569,33 @@ export function createApp(supabase, authClient = supabase) {
     }
   })
 
+  app.get('/v1/groups/:id', async (req, res) => {
+    try {
+      const row = await groupRPC('lockstep_group_details', {
+        p_user_id: req.authUser.id, p_group_id: req.params.id
+      }, 'Failed to load group')
+      if (!row) throw new HttpError(403, 'You are not a member of this group')
+      res.json(mapGroup(row, req.authUser.id, true))
+    } catch (error) {
+      res.status(error.status || 500).json({ error: error.message })
+    }
+  })
+
+  app.patch('/v1/groups/:id', async (req, res) => {
+    try {
+      const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
+      if (!name || name.length > 50 || /[\u0000-\u001f\u007f]/.test(name)) {
+        throw new HttpError(400, 'Enter a group name of 1–50 characters')
+      }
+      const result = await groupRPC('lockstep_rename_group', {
+        p_user_id: req.authUser.id, p_group_id: req.params.id, p_name: name
+      }, 'Failed to rename group')
+      res.json(result)
+    } catch (error) {
+      res.status(error.status || 500).json({ error: error.message })
+    }
+  })
+
   app.post('/v1/groups', async (req, res) => {
     try {
       const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
@@ -597,19 +656,14 @@ export function createApp(supabase, authClient = supabase) {
       const groupId = req.query.groupId
       if (!['daily', 'weekly'].includes(scope)) throw new HttpError(400, 'Invalid leaderboard scope')
       if (typeof groupId !== 'string' || !groupId) throw new HttpError(400, 'A groupId is required')
-      const endDate = checkedToday(req.query.today)
-      // A week is the rolling seven local calendar labels, including today.
-      // Compare the same labels for everyone in the group; the viewer's date
-      // chooses the window. Users in different zones can cross midnight at
-      // different times until group-wide timezones are introduced.
-      const dateRange = calendarDates(endDate, scope === 'weekly' ? 7 : 1)
-      const startDate = dateRange.at(-1)
+      const window = leaderboardWindow(checkedToday(req.query.today), scope)
+      const { startDate, endDate } = window
       const rows = await groupRPC('lockstep_group_leaderboard', {
         p_user_id: req.authUser.id, p_group_id: groupId, p_start: startDate, p_end: endDate
       }, 'Failed to load leaderboard')
       if (rows === null) throw new HttpError(403, 'You are not a member of this group')
       const entries = rankLeaderboard(rows)
-      res.json({ scope, groupId, startDate, endDate, entries, fetchedAt: new Date().toISOString() })
+      res.json({ scope, groupId, ...window, entries, fetchedAt: new Date().toISOString() })
     } catch (error) {
       res.status(error.status || 500).json({ error: error.message })
     }
@@ -650,7 +704,7 @@ export function createApp(supabase, authClient = supabase) {
   })
 
   app.use((error, req, res, next) => {
-    res.status(error.status || 500).json({ error: error.message || 'Unexpected error' })
+    res.status(error.status || 500).json({ error: error.status === 400 ? 'Invalid request body' : error.status === 413 ? 'Request too large' : 'Unexpected error' })
   })
 
   return app
