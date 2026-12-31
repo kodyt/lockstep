@@ -121,7 +121,7 @@ const ProfileScreen = () => {
 
         <View style={styles.card}>
           <Text style={styles.label}>Apple Health</Text>
-          <Text style={styles.helper}>{health.connected ? 'Sync enabled on this device.' : 'Connect Apple Health to upload your step totals.'}</Text>
+          <Text style={styles.helper}>{health.connected ? 'Automatically syncs while Lockstep is open, about every 10 minutes.' : 'Connect Apple Health to upload your step totals.'}</Text>
           {health.lastSyncedAt ? <Text style={styles.helper}>Last synced {new Date(health.lastSyncedAt).toLocaleString()}</Text> : null}
           {health.message ? <Text style={styles.helper}>{health.message}</Text> : null}
           <PrimaryButton label={health.busy ? 'Working…' : health.connected ? 'Sync steps' : 'Connect Apple Health'}

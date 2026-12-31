@@ -49,9 +49,10 @@ const HomeScreen = () => {
         </View>
         <View style={styles.card}>
           <Text style={styles.label}>Apple Health</Text>
-          <Text style={styles.status}>{health.connected === null ? 'Checking…' : health.connected ? 'Sync enabled' : 'Not connected on this device'}</Text>
+          <Text style={styles.status}>{health.connected === null ? 'Checking…' : health.connected ? 'Automatic sync enabled' : 'Not connected on this device'}</Text>
           <Text style={styles.helper}>{health.lastSyncedAt ? `Last synced ${new Date(health.lastSyncedAt).toLocaleString()}` : 'Connect to import up to seven days of step totals. Only totals are shared with groups you join.'}</Text>
           {health.message ? <Text style={styles.helper}>{health.message}</Text> : null}
+          {health.connected ? <Text style={styles.helper}>Syncs about every 10 minutes while Lockstep is open.</Text> : null}
           <PrimaryButton label={health.busy ? 'Syncing…' : health.connected ? 'Sync steps' : 'Connect Apple Health'}
             onPress={health.connected ? health.sync : health.connect} disabled={health.busy || health.connected === null} />
           {error ? <Text style={styles.helper}>{error}</Text> : null}

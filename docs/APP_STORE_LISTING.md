@@ -20,7 +20,7 @@ Use these values for the existing App Store Connect record. This is a draft for 
 
 - Privacy policy: https://bqsveejurodibwwutfaj.supabase.co/functions/v1/api/v1/privacy
 - Support URL: https://bqsveejurodibwwutfaj.supabase.co/functions/v1/api/v1/support
-- Support email: takadakod@gmail.com
+- Support email: lockstephelp@gmail.com
 - User privacy choices URL (optional): leave blank or link the privacy policy, which describes permissions, sync, and account deletion.
 - Marketing URL (optional): leave blank until a marketing site exists.
 

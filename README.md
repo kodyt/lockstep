@@ -196,8 +196,11 @@ uses HealthKit daily aggregate queries aligned to device-local calendar days.
 Only daily dates and integer totals are sent, not raw health samples. In the
 MVP, connection consent is stored per account on that device; use one iPhone
 per account. A different account must explicitly opt in. Opening the app,
-returning to the foreground and manual Sync steps trigger recent history sync.
-No background network synchronization is promised.
+returning to the foreground, visiting a leaderboard, or manually choosing Sync
+steps trigger recent history sync. While the app is active, it also tries
+automatically every 10 minutes, with overlapping requests coalesced and
+automatic attempts at least one minute apart. No background network
+synchronization is promised.
 
 The authenticated API verifies 1–7 unique dates within the local seven-day
 window and upserts by `(user_id, date)` as absolute totals. Corrections replace
@@ -252,8 +255,10 @@ API. No new native module or npm package is needed for these phases.
 - Only Apple Health daily totals are counted; a member with no data is shown
   unranked, a measured zero is a ranked zero, and equal totals share ranks
   (for example 1, 1, 3). Weekly rows show how many days have synced. There is
-  no live background network stream: refresh on tab focus, foreground, a step
-  sync, or manual refresh/pull-to-refresh.
+  no live background network stream. The visible group leaderboard refreshes
+  every minute while the app is active, plus on screen focus, foreground, a
+  successful step sync or manual refresh/pull-to-refresh. Each member uploads
+  steps from their own connected device.
 - Only display names, membership roles and aggregate steps for the selected
   period are returned to a group's current members. Group authorization and
   aggregation run in one database snapshot. RPCs run as the server role and

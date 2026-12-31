@@ -1,192 +1,92 @@
-import { useState } from 'react'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-import { MaterialCommunityIcons } from '@expo/vector-icons'
-import { supabase } from '../services/supabase'
-import { colors, radius, spacing } from '../theme'
+import { useRef, useState } from 'react'
+import { Keyboard, Text } from 'react-native'
+import AuthLayout, { AuthButton, AuthEmailSent, AuthFeedback, AuthField, AuthHeading, AuthLink, authStyles } from '../components/AuthLayout'
 import { authInputProps } from '../components/authInputProps'
-
-const emailPattern = /.+@.+\..+/
-
-const validatePassword = (value) => {
-  if (value.length < 6) return 'Password must be at least 6 characters.'
-  const hasLetter = /[A-Za-z]/.test(value)
-  const hasDigit = /\d/.test(value)
-  if (!hasLetter || !hasDigit) return 'Password must include at least one letter and one number.'
-  return null
-}
+import { supabase } from '../services/supabase'
+import { isValidEmail, validatePassword } from '../services/authValidation'
 
 // The recovery link establishes a PKCE session. Only then show the password form.
-const ResetPasswordScreen = ({ navigation, recovery = false, onComplete }) => {
-  const [email, setEmail] = useState('')
-  const [newPassword, setNewPassword] = useState('')
+export default function ResetPasswordScreen({ navigation, route, recovery = false, onComplete }) {
+  const [email, setEmail] = useState(route?.params?.email || '')
+  const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [loading, setLoading] = useState(false)
-  const [message, setMessage] = useState('')
+  const [sentTo, setSentTo] = useState('')
   const [error, setError] = useState('')
+  const pending = useRef(false)
+  const confirmRef = useRef(null)
 
-  const handleSendLink = async () => {
+  const submit = async () => {
+    if (pending.current) return
+    Keyboard.dismiss()
     setError('')
-    setMessage('')
-    if (!emailPattern.test(email.trim())) {
-      setError('Enter a valid email address.')
-      return
-    }
+    const validation = recovery
+      ? validatePassword(password) || (password !== confirmPassword && 'Passwords do not match.')
+      : !isValidEmail(email) && 'Enter a valid email address.'
+    if (validation) return setError(validation)
+    pending.current = true
     setLoading(true)
     try {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: 'lockstep://auth/recovery'
-      })
-      if (resetError) throw resetError
-      setMessage('If an account exists, a password reset link has been sent. Open it on this device.')
+      if (recovery) {
+        const { error: updateError } = await supabase.auth.updateUser({ password })
+        if (updateError) throw updateError
+        await onComplete()
+      } else {
+        const address = email.trim()
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(address, { redirectTo: 'lockstep://auth/recovery' })
+        if (resetError) throw resetError
+        setSentTo(address)
+      }
     } catch (err) {
-      setError(err.message || 'Could not send a reset link. Try again.')
+      setError(err.message || (recovery ? 'Could not update your password. Try again.' : 'Could not send a reset link. Try again.'))
     } finally {
+      pending.current = false
       setLoading(false)
     }
   }
 
-  const handleUpdate = async () => {
-    setError('')
-    const ruleError = validatePassword(newPassword)
-    if (ruleError) {
-      setError(ruleError)
-      return
-    }
-    if (newPassword !== confirmPassword) {
-      setError('Passwords do not match.')
-      return
-    }
-    setLoading(true)
-    try {
-      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword })
-      if (updateError) throw updateError
-      await onComplete()
-    } catch (err) {
-      setError(err.message || 'Could not update your password. Try again.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleBack = async () => {
+  const back = async () => {
+    if (pending.current) return
     if (!recovery) return navigation.goBack()
+    pending.current = true
     setLoading(true)
+    setError('')
     try {
       await onComplete()
     } catch (err) {
       setError(err.message || 'Could not sign out. Try again.')
     } finally {
+      pending.current = false
       setLoading(false)
     }
   }
 
-  return (
-    <View style={styles.container}>
-      <View style={styles.card}>
-        <Text style={styles.title}>{recovery ? 'Choose a new password' : 'Reset password'}</Text>
-        <Text style={styles.subtitle}>{recovery ? 'Enter and confirm your new password.' : 'We’ll email you a secure password reset link.'}</Text>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {message ? <Text style={styles.success}>{message}</Text> : null}
-        {!recovery ? (
-          <View style={styles.inputRow}>
-            <MaterialCommunityIcons name="email-outline" size={18} color={colors.textSecondary} />
-            <TextInput autoCapitalize="none" {...authInputProps('emailAddress', 'email')} keyboardType="email-address"
-              placeholder="Email address" placeholderTextColor={colors.textSecondary}
-              style={styles.input} value={email} onChangeText={setEmail} />
-          </View>
-        ) : (
-          <>
-            <View style={styles.inputRow}>
-              <MaterialCommunityIcons name="lock-reset" size={18} color={colors.textSecondary} />
-              <TextInput {...authInputProps('newPassword', 'new-password')} autoCapitalize="none" placeholder="New password" placeholderTextColor={colors.textSecondary}
-                style={styles.input} value={newPassword} secureTextEntry onChangeText={setNewPassword} />
-            </View>
-            <View style={styles.inputRow}>
-              <MaterialCommunityIcons name="lock-check-outline" size={18} color={colors.textSecondary} />
-              <TextInput {...authInputProps('newPassword', 'new-password')} autoCapitalize="none" placeholder="Confirm password" placeholderTextColor={colors.textSecondary}
-                style={styles.input} value={confirmPassword} secureTextEntry onChangeText={setConfirmPassword} />
-            </View>
-            <Text style={styles.helper}>At least 6 characters, including a letter and number.</Text>
-          </>
-        )}
-        <Pressable style={styles.primaryButton} onPress={recovery ? handleUpdate : handleSendLink} disabled={loading}>
-          <Text style={styles.primaryText}>{loading ? 'Working…' : recovery ? 'Update Password' : 'Send Reset Link'}</Text>
-        </Pressable>
-        <Pressable onPress={handleBack} disabled={loading}>
-          <Text style={styles.link}>{recovery ? 'Cancel and sign out' : 'Back to sign in'}</Text>
-        </Pressable>
-      </View>
-    </View>
-  )
+  return <AuthLayout>
+    {sentTo ? <>
+      <AuthEmailSent>
+        <Text style={authStyles.helper}>If an account exists for <Text style={authStyles.email}>{sentTo}</Text>, we’ve sent a password reset link. Open it on this iPhone.</Text>
+        <Text style={authStyles.helper}>Check your spam or junk folder if it doesn't arrive.</Text>
+      </AuthEmailSent>
+      <AuthButton label="Back to sign in" onPress={back} />
+      <AuthLink onPress={() => setSentTo('')}>Use a different email</AuthLink>
+    </> : <>
+      <AuthHeading title={recovery ? 'Choose a new password' : 'Reset your password'}
+        subtitle={recovery ? 'Choose a new password for your Lockstep account.' : 'Enter the email you used for Lockstep. We’ll send you a secure reset link.'} />
+      <AuthFeedback error message={error} />
+      {recovery ? <>
+        <AuthField label="New password" icon="lock-reset" password {...authInputProps('newPassword', 'new-password')}
+          autoCapitalize="none" placeholder="Your new password" value={password} onChangeText={setPassword}
+          editable={!loading} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => confirmRef.current?.focus()} />
+        <AuthField label="Confirm password" icon="lock-check-outline" password inputRef={confirmRef}
+          {...authInputProps('newPassword', 'new-password')} autoCapitalize="none" placeholder="Enter password again"
+          value={confirmPassword} onChangeText={setConfirmPassword} editable={!loading} returnKeyType="go" onSubmitEditing={submit} />
+        <Text style={authStyles.helper}>At least 6 characters, including a letter and a number.</Text>
+      </> : <AuthField label="Email address" icon="email-outline" {...authInputProps('emailAddress', 'email')}
+        autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" value={email}
+        onChangeText={setEmail} editable={!loading} returnKeyType="go" onSubmitEditing={submit} />}
+      <AuthButton label={recovery ? 'Update password' : 'Send reset link'} busy={loading}
+        busyLabel={recovery ? 'Updating password…' : 'Sending link…'} onPress={submit} />
+      <AuthLink disabled={loading} onPress={back}>{recovery ? 'Cancel and sign out' : 'Back to sign in'}</AuthLink>
+    </>}
+  </AuthLayout>
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    justifyContent: 'center',
-    padding: spacing.lg
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: spacing.md
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: colors.textPrimary
-  },
-  subtitle: {
-    fontSize: 14,
-    color: colors.textSecondary
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 10,
-    backgroundColor: colors.surfaceAlt
-  },
-  input: {
-    flex: 1,
-    color: colors.textPrimary,
-    backgroundColor: 'transparent'
-  },
-  primaryButton: {
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.accent,
-    alignItems: 'center'
-  },
-  primaryText: {
-    color: '#0B1220',
-    fontWeight: '700'
-  },
-  helper: {
-    fontSize: 12,
-    color: colors.textSecondary
-  },
-  link: {
-    fontSize: 12,
-    color: colors.highlight,
-    textAlign: 'right'
-  },
-  error: {
-    fontSize: 12,
-    color: colors.danger
-  },
-  success: {
-    fontSize: 12,
-    color: colors.accent
-  }
-})
-
-export default ResetPasswordScreen

@@ -1,15 +1,20 @@
+import { useCallback } from 'react'
+import { useFocusEffect } from '@react-navigation/native'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import GroupCard from '../components/GroupCard'
 import GroupHeader from '../components/GroupHeader'
 import PrimaryButton from '../components/PrimaryButton'
 import useGroupQuery from '../hooks/useGroupQuery'
+import { useHealthSync } from '../context/HealthSyncContext'
 import { useApp } from '../context/AppContext'
 import { getGroups } from '../services/api'
 import { colors, radius, spacing } from '../theme'
 
 export default function GroupsScreen({ navigation }) {
   const { user } = useApp()
+  const { syncIfDue } = useHealthSync()
+  useFocusEffect(useCallback(() => { syncIfDue() }, [syncIfDue]))
   const query = useGroupQuery(() => getGroups(user.id), user.id)
   const groups = query.data || []
   const openForm = mode => navigation.navigate('GroupForm', { mode })

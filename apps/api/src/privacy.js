@@ -1,5 +1,5 @@
 // No third-party assets, analytics or cookies on this public page.
-export const SUPPORT_EMAIL = 'takadakod@gmail.com'
+export const SUPPORT_EMAIL = 'lockstephelp@gmail.com'
 
 const introduction = 'Lockstep is a step competition app. This policy describes the MVP’s data practices.'
 const sections = [

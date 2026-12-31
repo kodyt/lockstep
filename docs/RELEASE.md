@@ -10,7 +10,7 @@ References: [Supabase pricing](https://supabase.com/pricing), [Edge Function quo
 
 Design decisions:
 - Stateless API, no persistent server filesystem or scheduler, no Redis. A single function keeps access checks consistent and reduces cold starts.
-- Health sync only on foreground/explicit sync; weekly totals use Monday–Sunday calendar labels, count elapsed days only. No continuous polling or background upload.
+- Health sync on launch/resume, leaderboard focus, every 10 minutes while active, and explicit sync (automatic requests are throttled and concurrent uploads share one operation). Open group leaderboards refresh server totals every minute; no background polling or upload. Weekly totals use Monday–Sunday calendar labels, counting elapsed days only.
 - Step data is sensitive; never log token, request body, step totals, group invitation secrets, or emails. RLS blocks direct client access to app tables; service credentials remain server-side. Use a distinct test project for synthetic data.
 - Health endpoints must return quickly; mobile has a 15-second timeout. Retry read requests manually; mutations should not be blindly retried. Upsert and join are idempotent.
 - Current member invitations are bearer-style UUID codes; keep private, allow owner rotation. No universal links/invite claims for MVP.
@@ -56,7 +56,7 @@ https://bqsveejurodibwwutfaj.supabase.co/functions/v1/api/v1
 
 The root function's `verify_jwt` flag is disabled **only because** the shared Express middleware independently validates every protected route against Supabase Auth. Health/privacy/support are explicitly public. The function uses Supabase-managed named server and publishable keys, with single-key and legacy JWT fallbacks. Never put the server key in Expo or deploy local .env files. Check function logs for errors without dumping payloads.
 
-The policy defaults to the approved public email `takadakod@gmail.com`; no extra secret is necessary. If needed, set `LOCKSTEP_SUPPORT_EMAIL` to override it. Supabase shared domains do not support serving HTML directly ([documented limitation](https://supabase.com/docs/guides/functions/limits)); the hosted policy deliberately uses readable plain text, while local development renders HTML. Confirm the hosted policy is readable and matches actual practices before using the URL in App Store Connect.
+The policy defaults to the approved public email `lockstephelp@gmail.com`; no extra secret is necessary. If needed, set `LOCKSTEP_SUPPORT_EMAIL` to override it. Supabase shared domains do not support serving HTML directly ([documented limitation](https://supabase.com/docs/guides/functions/limits)); the hosted policy deliberately uses readable plain text, while local development renders HTML. Confirm the hosted policy is readable and matches actual practices before using the URL in App Store Connect.
 
 After deployment, run the non-mutating public/unauthenticated smoke checks:
 
@@ -138,4 +138,7 @@ In Xcode select the existing `Lockstep` scheme, app target, correct paid Apple D
 - Create two groups, join as second tester via code or full message, check both group directories, native sharing, daily/weekly rankings, member invite, owner-only settings, rename, rotate and leave.
 - Confirm no Screen Time prompt, Apps placeholder, privacy page, no pretend notifications. Delete ONLY a disposable tester account; confirm auth login fails, steps/profile removed, remaining group ownership intact.
 - Pull to refresh, foreground resume, network off/on; measure first-load latency. Check real server logs, Supabase quotas and deletion/backup behavior. Verify no accidental localhost endpoint on Release.
+- Auth UX: verify keyboard dismissal by tapping blank space/dragging, Next/Go navigation, password visibility, sign-up validation, check-inbox state, and reset flow on a small iPhone. Apply hosted email subjects and templates separately using [the auth email instructions](../supabase/templates/README.md).
+- Automatic step sync: with Apple Health connected, leave the app open for at least 10 minutes; confirm the last-sync timestamp advances without tapping Sync. Open the leaderboard after at least a minute, verify your own new totals, and keep it open to verify other users' already-uploaded totals update within a minute. Background/lock the phone and confirm no periodic uploads until return. Pull to refresh and stop syncing; ensure the latter prevents future uploads. Run `npm --workspace apps/mobile test` for scheduling and auth validation tests.
+
 - External TestFlight requires beta review when applicable. Submit only after all checks pass and privacy metadata is reviewed.

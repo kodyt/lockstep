@@ -6,6 +6,7 @@
     "dev": "expo start --dev-client",
     "android": "expo run:android",
     "ios": "expo run:ios",
+    "test": "node --test test/*.test.mjs",
     "check:release": "node scripts/check-release.js",
     "eas-build-post-install": "if [ \"$EAS_BUILD_PROFILE\" = production ]; then npm run check:release; fi"
   },

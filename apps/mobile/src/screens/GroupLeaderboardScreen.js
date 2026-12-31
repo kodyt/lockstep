@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
+import { useFocusEffect } from '@react-navigation/native'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import GroupHeader, { GroupIconButton } from '../components/GroupHeader'
 import LeaderboardRow from '../components/LeaderboardRow'
@@ -8,6 +9,7 @@ import { useApp } from '../context/AppContext'
 import { useHealthSync } from '../context/HealthSyncContext'
 import { getGroup, getLeaderboard, localDateKey } from '../services/api'
 import { colors, radius, spacing } from '../theme'
+import { LEADERBOARD_REFRESH_INTERVAL_MS } from '../services/healthSyncSchedule'
 
 const dateLabel = date => {
   const parts = date.split('-').map(Number)
@@ -19,12 +21,26 @@ export default function GroupLeaderboardScreen({ navigation, route }) {
   const { user } = useApp()
   const health = useHealthSync()
   const [scope, setScope] = useState('daily')
+  const [pulling, setPulling] = useState(false)
+  const syncIfDue = health.syncIfDue
+  useFocusEffect(useCallback(() => { syncIfDue() }, [syncIfDue]))
   const detail = useGroupQuery(() => getGroup(groupId, user.id), `${user.id}:${groupId}`)
   const group = detail.data
   const ranking = useGroupQuery(() => getLeaderboard(scope, groupId, user.id),
-    `${user.id}:${groupId}:${scope}:${localDateKey()}:${health.lastSyncedAt || ''}`)
+    `${user.id}:${groupId}:${scope}:${localDateKey()}`,
+    { refreshKey: health.lastSyncedAt, refreshIntervalMs: LEADERBOARD_REFRESH_INTERVAL_MS, keepPreviousData: true })
   const board = ranking.data
   const refresh = () => { detail.refresh(); ranking.refresh() }
+  const pullRefresh = async () => {
+    if (pulling) return
+    setPulling(true)
+    try {
+      if (health.connected) await health.sync()
+      refresh()
+    } finally {
+      setPulling(false)
+    }
+  }
   return <View style={styles.container}>
     <GroupHeader title={group?.name || 'Group leaderboard'} subtitle={group ? `${group.memberCount} ${group.memberCount === 1 ? 'member' : 'members'}` : undefined} onBack={() => navigation.goBack()}>
       {group ? <>
@@ -33,7 +49,7 @@ export default function GroupLeaderboardScreen({ navigation, route }) {
           onPress={() => navigation.navigate('GroupSettings', { groupId })} />
       </> : null}
     </GroupHeader>
-    <ScrollView contentContainerStyle={styles.scroll} refreshControl={<RefreshControl refreshing={detail.loading || ranking.loading} onRefresh={refresh} tintColor={colors.accent} />}>
+    <ScrollView contentContainerStyle={styles.scroll} refreshControl={<RefreshControl refreshing={pulling || detail.loading || ranking.loading} onRefresh={pullRefresh} tintColor={colors.accent} />}>
       <View style={styles.segment} accessibilityRole="tablist">
         {[['daily', 'Today'], ['weekly', 'This week']].map(([value, label]) => <Pressable key={value} accessibilityRole="tab"
           accessibilityState={{ selected: scope === value }} onPress={() => setScope(value)}
@@ -66,6 +82,9 @@ export default function GroupLeaderboardScreen({ navigation, route }) {
       </> : null}
       {health.connected ? <PrimaryButton label={health.busy ? 'Syncing…' : 'Sync my steps'} variant="ghost" disabled={health.busy}
         onPress={async () => { await health.sync(); ranking.refresh() }} /> : null}
+      <Text style={styles.helper}>{health.connected
+        ? 'Your steps sync automatically while Lockstep is open. Rankings refresh every minute as members sync their own steps.'
+        : 'Rankings refresh every minute. Connect Apple Health from Home to share your steps.'}</Text>
       {health.message ? <Text style={styles.helper}>{health.message}</Text> : null}
     </ScrollView>
   </View>

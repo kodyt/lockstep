@@ -521,7 +521,7 @@ test('privacy policy is public, describes HealthKit use and escapes untrusted co
 test('public support page uses the approved email and contains safe help instructions', () => {
   const support = supportText('<script>invalid</script>')
   assert.match(support, /Lockstep Support/)
-  assert.match(support, /takadakod@gmail\.com/)
+  assert.match(support, /lockstephelp@gmail\.com/)
   assert.match(support, /Forgot password/)
   assert.match(support, /Delete account/)
   assert.doesNotMatch(support, /<script>/)

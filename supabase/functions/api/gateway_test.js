@@ -37,7 +37,7 @@ Deno.test("privacy fallback is readable and uses approved support address", () =
   const body = privacyText("<script>bad</script>");
   assert.match(body, /Lockstep Privacy Policy/);
   assert.match(body, /Apple Health/);
-  assert.match(body, /takadakod@gmail\.com/);
+  assert.match(body, /lockstephelp@gmail\.com/);
   assert.doesNotMatch(body, /<script>/);
 });
 

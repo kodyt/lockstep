@@ -1,313 +1,125 @@
-import { useMemo, useState } from 'react'
-import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useRef, useState } from 'react'
+import { Keyboard, Linking, Pressable, Text, View } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
-import { MaterialCommunityIcons } from '@expo/vector-icons'
+import AuthLayout, { AuthButton, AuthEmailSent, AuthFeedback, AuthField, AuthHeading, AuthLink, authStyles } from '../components/AuthLayout'
+import { authInputProps } from '../components/authInputProps'
 import { supabase } from '../services/supabase'
 import { privacyPolicyUrl, supportUrl } from '../services/api'
-import { colors, radius, spacing } from '../theme'
-import { authInputProps } from '../components/authInputProps'
+import { isValidEmail, validateName, validatePassword } from '../services/authValidation'
 
-const emailPattern = /.+@.+\..+/
-
-const validatePassword = (value) => {
-  if (value.length < 6) return 'Password must be at least 6 characters.'
-  const hasLetter = /[A-Za-z]/.test(value)
-  const hasDigit = /\d/.test(value)
-  if (!hasLetter || !hasDigit) return 'Password must include at least one letter and one number.'
-  return null
-}
-
-const AuthScreen = ({ linkError = '' }) => {
+export default function AuthScreen({ linkError = '' }) {
   const navigation = useNavigation()
   const [mode, setMode] = useState('signin')
+  const signup = mode === 'signup'
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [loading, setLoading] = useState(false)
-  const [message, setMessage] = useState('')
+  const [sentTo, setSentTo] = useState('')
   const [error, setError] = useState('')
+  const [dismissedLinkError, setDismissedLinkError] = useState('')
+  const pending = useRef(false)
+  const emailRef = useRef(null)
+  const passwordRef = useRef(null)
+  const confirmRef = useRef(null)
 
-  const headerCopy = useMemo(() => {
-    return mode === 'signup'
-      ? { title: 'Create your account', subtitle: 'Use email + password to get started.' }
-      : { title: 'Welcome back', subtitle: 'Sign in to track steps and move with friends.' }
-  }, [mode])
-
-  const resetMessages = () => {
+  const changeMode = next => {
+    if (pending.current || next === mode && !sentTo) return
+    Keyboard.dismiss()
+    setMode(next)
     setError('')
-    setMessage('')
+    setDismissedLinkError(linkError)
+    setSentTo('')
+    setPassword('')
+    setConfirmPassword('')
   }
 
-  const handleSignIn = async () => {
-    resetMessages()
-    if (!emailPattern.test(email.trim()) || !password) {
-      setError('Enter a valid email and password.')
-      return
-    }
+  const submit = async () => {
+    if (pending.current) return
+    Keyboard.dismiss()
+    setError('')
+    setDismissedLinkError(linkError)
+    const address = email.trim()
+    const validation = (signup && validateName(name))
+      || (!isValidEmail(address) && 'Enter a valid email address.')
+      || (signup ? validatePassword(password) : !password && 'Enter your password.')
+      || (signup && password !== confirmPassword && 'Passwords do not match.')
+    if (validation) return setError(validation)
+    pending.current = true
     setLoading(true)
     try {
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password
-      })
-      if (signInError) throw signInError
-    } catch (err) {
-      setError(err.message || 'Sign in failed. Try again.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleSignUp = async () => {
-    resetMessages()
-    if (!name.trim() || name.trim().length > 50 || name.includes('@') || /[\u0000-\u001f\u007f]/.test(name)) {
-      setError('Enter a display name, not an email address (1–50 characters).')
-      return
-    }
-    if (!emailPattern.test(email.trim())) {
-      setError('Enter a valid email address.')
-      return
-    }
-    const ruleError = validatePassword(password)
-    if (ruleError) {
-      setError(ruleError)
-      return
-    }
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.')
-      return
-    }
-    setLoading(true)
-    try {
-      const { data, error: signUpError } = await supabase.auth.signUp({
-        email: email.trim(),
-        password,
-        options: {
-          data: { full_name: name.trim() },
-          emailRedirectTo: 'lockstep://auth/confirm'
+      if (signup) {
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: address,
+          password,
+          options: { data: { full_name: name.trim() }, emailRedirectTo: 'lockstep://auth/confirm' }
+        })
+        if (signUpError) throw signUpError
+        if (!data.session) {
+          setSentTo(address)
+          setPassword('')
+          setConfirmPassword('')
         }
-      })
-      if (signUpError) throw signUpError
-      if (!data.session) setMessage('Check your email to confirm your account, then sign in.')
+      } else {
+        const { error: signInError } = await supabase.auth.signInWithPassword({ email: address, password })
+        if (signInError) throw signInError
+      }
     } catch (err) {
-      setError(err.message || 'Could not create your account. Try again.')
+      setError(err.message || (signup ? 'Could not create your account. Try again.' : 'Sign in failed. Try again.'))
     } finally {
+      pending.current = false
       setLoading(false)
     }
   }
 
-  return (
-    <View style={styles.container}>
-      <View style={styles.card}>
-        <View style={styles.tabs}>
-          <Pressable
-            style={[styles.tabButton, mode === 'signin' && styles.tabActive]}
-            onPress={() => {
-              setMode('signin')
-              resetMessages()
-            }}
-          >
-            <Text style={[styles.tabText, mode === 'signin' && styles.tabTextActive]}>Sign In</Text>
-          </Pressable>
-          <Pressable
-            style={[styles.tabButton, mode === 'signup' && styles.tabActive]}
-            onPress={() => {
-              setMode('signup')
-              resetMessages()
-            }}
-          >
-            <Text style={[styles.tabText, mode === 'signup' && styles.tabTextActive]}>Sign Up</Text>
-          </Pressable>
-        </View>
+  const openLink = (url, label) => Linking.openURL(url).catch(() => setError('Could not open the ' + label + '.'))
 
-        <Text style={styles.title}>{headerCopy.title}</Text>
-        <Text style={styles.subtitle}>{headerCopy.subtitle}</Text>
-
-        {error || linkError ? <Text style={styles.error}>{error || linkError}</Text> : null}
-        {message ? <Text style={styles.success}>{message}</Text> : null}
-
-        {mode === 'signup' ? (
-          <View style={styles.inputRow}>
-            <MaterialCommunityIcons name="account-outline" size={18} color={colors.textSecondary} />
-            <TextInput
-              {...authInputProps('name', 'name')}
-              autoCapitalize="words"
-              placeholder="Display name"
-              placeholderTextColor={colors.textSecondary}
-              style={styles.input}
-              maxLength={50}
-              value={name}
-              onChangeText={setName}
-            />
-          </View>
-        ) : null}
-        <View style={styles.inputRow}>
-          <MaterialCommunityIcons name="email-outline" size={18} color={colors.textSecondary} />
-          <TextInput
-            autoCapitalize="none"
-            {...authInputProps('username', 'username')}
-            keyboardType="email-address"
-            placeholder="you@company.com"
-            placeholderTextColor={colors.textSecondary}
-            style={styles.input}
-            value={email}
-            onChangeText={setEmail}
-          />
-        </View>
-
-        <View style={styles.inputRow}>
-          <MaterialCommunityIcons name="lock-outline" size={18} color={colors.textSecondary} />
-          <TextInput
-            key={mode}
-            {...authInputProps(mode === 'signup' ? 'newPassword' : 'password', mode === 'signup' ? 'new-password' : 'current-password')}
-            autoCapitalize="none"
-            placeholder="Password"
-            placeholderTextColor={colors.textSecondary}
-            style={styles.input}
-            value={password}
-            secureTextEntry
-            onChangeText={setPassword}
-          />
-        </View>
-
-        {mode === 'signup' ? (
-          <>
-            <View style={styles.inputRow}>
-              <MaterialCommunityIcons name="lock-check-outline" size={18} color={colors.textSecondary} />
-              <TextInput
-                {...authInputProps('newPassword', 'new-password')}
-                autoCapitalize="none"
-                placeholder="Confirm password"
-                placeholderTextColor={colors.textSecondary}
-                style={styles.input}
-                value={confirmPassword}
-                secureTextEntry
-                onChangeText={setConfirmPassword}
-              />
-            </View>
-            <Text style={styles.helper}>Password must be at least 6 characters and include a letter + number.</Text>
-          </>
-        ) : (
-          <Pressable onPress={() => navigation.navigate('ResetPassword')}>
-            <Text style={styles.link}>Forgot password?</Text>
-          </Pressable>
-        )}
-
-        {mode === 'signin' ? (
-          <Pressable style={styles.primaryButton} onPress={handleSignIn} disabled={loading}>
-            <Text style={styles.primaryText}>{loading ? 'Signing in…' : 'Sign In'}</Text>
-          </Pressable>
-        ) : null}
-
-        {mode === 'signup' ? (
-          <Pressable style={styles.primaryButton} onPress={handleSignUp} disabled={loading}>
-            <Text style={styles.primaryText}>{loading ? 'Creating…' : 'Create Account'}</Text>
-          </Pressable>
-        ) : null}
-
-        <Pressable accessibilityRole="link" onPress={() => Linking.openURL(privacyPolicyUrl()).catch(() => setError('Could not open the privacy policy.'))}>
-          <Text style={styles.link}>Privacy policy</Text>
-        </Pressable>
-        <Pressable accessibilityRole="link" onPress={() => Linking.openURL(supportUrl()).catch(() => setError('Could not open the support page.'))}>
-          <Text style={styles.link}>Contact support</Text>
-        </Pressable>
+  return <AuthLayout footer={<>
+    <AuthLink onPress={() => openLink(privacyPolicyUrl(), 'privacy policy')}>Privacy policy</AuthLink>
+    <AuthLink onPress={() => openLink(supportUrl(), 'support page')}>Contact support</AuthLink>
+  </>}>
+    {sentTo ? <>
+      <AuthEmailSent>
+        <Text style={authStyles.helper}>Look for a Lockstep confirmation email at <Text style={authStyles.email}>{sentTo}</Text>. Open it on this iPhone and tap the confirmation link to finish setting up your account.</Text>
+        <Text style={authStyles.helper}>Can't find it? Check your spam or junk folder. If you already have an account, sign in instead.</Text>
+      </AuthEmailSent>
+      <AuthFeedback message={error} error />
+      <AuthButton label="Back to sign in" onPress={() => changeMode('signin')} />
+      <AuthLink onPress={() => changeMode('signup')}>Use a different email</AuthLink>
+    </> : <>
+      <View style={authStyles.tabs} accessibilityRole="tablist">
+        {[['signin', 'Sign in'], ['signup', 'Sign up']].map(([value, label]) => <Pressable
+          key={value} accessibilityRole="tab" accessibilityState={{ selected: mode === value, disabled: loading }}
+          disabled={loading} onPress={() => changeMode(value)}
+          style={[authStyles.tab, mode === value && authStyles.activeTab]}>
+          <Text style={[authStyles.tabLabel, mode === value && authStyles.activeTabLabel]}>{label}</Text>
+        </Pressable>)}
       </View>
-    </View>
-  )
+      <AuthHeading title={signup ? 'Create your account' : 'Welcome back'}
+        subtitle={signup ? 'Start a step challenge with friends.' : 'Sign in to track your steps and compete with friends.'} />
+      <AuthFeedback error message={error || (linkError !== dismissedLinkError && linkError)} />
+      {signup ? <AuthField label="Display name" icon="account-outline" {...authInputProps('name', 'name')}
+        autoCapitalize="words" placeholder="Your name" maxLength={50} value={name} onChangeText={setName}
+        editable={!loading} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => emailRef.current?.focus()} /> : null}
+      <AuthField label="Email address" icon="email-outline" inputRef={emailRef} {...authInputProps('username', 'username')}
+        autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" value={email} onChangeText={setEmail}
+        editable={!loading} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => passwordRef.current?.focus()} />
+      <AuthField key={mode} label="Password" icon="lock-outline" password inputRef={passwordRef}
+        {...authInputProps(signup ? 'newPassword' : 'password', signup ? 'new-password' : 'current-password')}
+        autoCapitalize="none" placeholder={signup ? 'Create a password' : 'Your password'} value={password} onChangeText={setPassword}
+        editable={!loading} returnKeyType={signup ? 'next' : 'go'} submitBehavior="submit"
+        onSubmitEditing={signup ? () => confirmRef.current?.focus() : submit} />
+      {signup ? <>
+        <AuthField label="Confirm password" icon="lock-check-outline" password inputRef={confirmRef}
+          {...authInputProps('newPassword', 'new-password')} autoCapitalize="none" placeholder="Enter password again"
+          value={confirmPassword} onChangeText={setConfirmPassword} editable={!loading} returnKeyType="go" onSubmitEditing={submit} />
+        <Text style={authStyles.helper}>At least 6 characters, including a letter and a number.</Text>
+      </> : <View style={{ alignItems: 'flex-end' }}>
+        <AuthLink disabled={loading} onPress={() => navigation.navigate('ResetPassword', { email: email.trim() })}>Forgot password?</AuthLink>
+      </View>}
+      <AuthButton label={signup ? 'Create account' : 'Sign in'} busy={loading}
+        busyLabel={signup ? 'Creating account…' : 'Signing in…'} onPress={submit} />
+    </>}
+  </AuthLayout>
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    justifyContent: 'center',
-    padding: spacing.lg
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: spacing.md
-  },
-  tabs: {
-    flexDirection: 'row',
-    gap: spacing.sm
-  },
-  tabButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center'
-  },
-  tabActive: {
-    backgroundColor: colors.card,
-    borderColor: colors.accent
-  },
-  tabText: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontWeight: '600'
-  },
-  tabTextActive: {
-    color: colors.textPrimary
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: colors.textPrimary
-  },
-  subtitle: {
-    fontSize: 14,
-    color: colors.textSecondary
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 10,
-    backgroundColor: colors.surfaceAlt
-  },
-  input: {
-    flex: 1,
-    color: colors.textPrimary,
-    backgroundColor: 'transparent'
-  },
-  primaryButton: {
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.accent,
-    alignItems: 'center'
-  },
-  primaryText: {
-    color: '#0B1220',
-    fontWeight: '700'
-  },
-  helper: {
-    fontSize: 12,
-    color: colors.textSecondary
-  },
-  link: {
-    fontSize: 12,
-    color: colors.highlight,
-    textAlign: 'right'
-  },
-  error: {
-    fontSize: 12,
-    color: colors.danger
-  },
-  success: {
-    fontSize: 12,
-    color: colors.accent
-  }
-})
-
-export default AuthScreen
