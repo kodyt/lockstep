@@ -65,7 +65,7 @@ Lockstep is designed for friendly step challenges and everyday motivation.
 
 walking,pedometer,fitness,leaderboard,activity,daily goals,streaks,accountability
 
-Do not advertise automatic Screen Time blocking or app unlocking in this version: the MVP only shows a coming-soon placeholder.
+Do not advertise Screen Time blocking or app unlocking in this version: these capabilities are planned for a future release.
 
 ## App privacy (draft, confirm before publishing)
 
@@ -80,14 +80,14 @@ No advertising, tracking, analytics SDK, payments, GPS routes, or raw HealthKit 
 
 ## Screenshot plan (public listing)
 
-Capture the actual release or equivalent development UI with a disposable/demo account and non-sensitive data. Do not fabricate screens, advertise the unavailable Apps feature, or expose real member identities, invitation codes, passcodes, or other personal data.
+Capture the actual release or equivalent development UI with a disposable/demo account and non-sensitive data. Do not fabricate screens, advertise unavailable future features, or expose real member identities, invitation codes, passcodes, or other personal data.
 
 Recommended screenshot order:
 1. Today dashboard — daily goal and progress.
 2. Group leaderboard — daily rankings.
 3. Weekly leaderboard — week-to-date comparison.
 4. Group directory — private groups and create/join actions.
-5. Profile — step history and streaks.
+5. Progress — step history and streaks.
 
 Apple's [current screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) list required device sizes; check the actual Media Manager in App Store Connect. For practical coverage, use:
 - iPhone 15 Pro simulator (1179 × 2556 px portrait) or iPhone 16/17 Pro (1206 × 2622).
@@ -110,7 +110,7 @@ Verify image dimensions and alpha channel using `sips -g pixelWidth -g pixelHeig
 
 For internal TestFlight, create the Internal QA group and invite only your own App Store Connect user. In What to Test, enter:
 
-> Verify signup and password recovery on the same device, Apple Health sync, app behavior over cellular data, private group creation and joining, daily/weekly leaderboards, profile history, and privacy/support links. Test account deletion only with disposable accounts.
+> Verify signup and password recovery on the same device, Apple Health sync, app behavior over cellular data, private group creation and joining, daily/weekly leaderboards, Progress history, and privacy/support links. Test account deletion only with disposable accounts.
 
 For eventual public App Review, provide working review credentials in Apple's secure review form, ensure custom SMTP sends to external addresses, review content/age-rating and export compliance answers, and verify the policy, support URL, native Apple Health permission, and account deletion using an actual signed release. Do not put review passwords or secrets in this repo or public description.
 

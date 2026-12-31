@@ -353,10 +353,14 @@ export function createApp(supabase, authClient = supabase, { privacyFormat = 'ht
       const entries = (entriesData || []).map(mapStep)
       const streaks = computeStreaks(entries, user.dailyGoal, endDate)
 
-      const last7 = calendarDates(endDate, 7).map(date => ({
+      // The existing seven-day response remains backward-compatible. The new
+      // Progress tab can also show all 30 calendar days already queried above.
+      const byDate = new Map(entries.map(entry => [entry.date, entry.steps]))
+      const history30 = calendarDates(endDate, 30).map(date => ({
         date,
-        steps: entries.find(entry => entry.date === date)?.steps ?? null
+        steps: byDate.get(date) ?? null
       }))
+      const last7 = history30.slice(0, 7)
 
       const { data: bestEntry, error: bestError } = await supabase
         .from('steps')
@@ -372,6 +376,7 @@ export function createApp(supabase, authClient = supabase, { privacyFormat = 'ht
         user,
         streaks,
         history: last7,
+        history30,
         personalRecords: {
           bestDay: bestEntry?.steps ?? null
         }

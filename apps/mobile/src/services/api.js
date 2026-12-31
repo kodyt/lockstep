@@ -74,14 +74,14 @@ export const joinGroup = (inviteCode, expectedUserId) => request('/groups/join',
 export const leaveGroup = (groupId, expectedUserId) => request(`/groups/${encodeURIComponent(groupId)}/leave`, { expectedUserId, method: 'POST' })
 export const rotateGroupInvite = (groupId, expectedUserId) => request(`/groups/${encodeURIComponent(groupId)}/invite/rotate`, { expectedUserId, method: 'POST' })
 export const getAppGroups = () => request('/app-groups')
-export const getLeaderboard = (scope = 'daily', groupId, expectedUserId) => {
+export const getLeaderboard = (scope = 'daily', groupId, expectedUserId, today = localDateKey()) => {
   if (!groupId) throw new ApiError('Select a group to view its leaderboard.', 400)
-  return request(`/leaderboard?scope=${encodeURIComponent(scope)}&groupId=${encodeURIComponent(groupId)}&today=${localDateKey()}`, { expectedUserId })
+  return request(`/leaderboard?scope=${encodeURIComponent(scope)}&groupId=${encodeURIComponent(groupId)}&today=${encodeURIComponent(today)}`, { expectedUserId })
 }
 export const deleteAccount = expectedUserId => request('/me', {
   expectedUserId, method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE' })
 })
-export const getProfile = () => request(`/profile?today=${localDateKey()}`)
+export const getProfile = (expectedUserId, today = localDateKey()) => request(`/profile?today=${encodeURIComponent(today)}`, { expectedUserId })
 export const getStepsToday = () => request(`/steps/today?today=${localDateKey()}`)
 export const uploadDailySteps = (userId, { today, entries }) => request('/steps/sync', {
   method: 'POST',

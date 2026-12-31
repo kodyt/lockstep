@@ -354,6 +354,20 @@ test('history distinguishes missing HealthKit data from measured zero and exclud
   assert.equal(status, 200)
   assert.equal(body.history.find(row => row.date === days[2]).steps, null)
   assert.equal(body.history.find(row => row.date === days[3]).steps, 0)
+  assert.equal(body.history.length, 7)
+  const month = calendarDates(today, 30)
+  assert.equal(body.history30.length, 30)
+  assert.deepEqual(body.history30.map(row => row.date), month)
+  assert.deepEqual(body.history30.slice(0, 7), body.history)
+  assert.equal(body.history30.find(row => row.date === days[2]).steps, null)
+  assert.equal(body.history30.find(row => row.date === days[3]).steps, 0)
+  // A prior synced day outside the original seven-day view is available to
+  // the account that owns it, but never to another account.
+  db.steps.push({ id: 'older-health', user_id: 'alice', date: month[20], source: 'healthkit', steps: 1234 })
+  db.steps.push({ id: 'older-other', user_id: 'bob', date: month[21], source: 'healthkit', steps: 5555 })
+  const extended = (await call('/profile?today=' + today, alice)).body
+  assert.equal(extended.history30.find(row => row.date === month[20]).steps, 1234)
+  assert.equal(extended.history30.find(row => row.date === month[21]).steps, null)
   const result = await call('/leaderboard?scope=weekly&groupId=private-group', alice)
   assert.equal(result.body.entries.find(row => row.userId === 'alice').steps, new Date(today + 'T00:00:00Z').getUTCDay() === 1 ? 4900 : 8233)
 })

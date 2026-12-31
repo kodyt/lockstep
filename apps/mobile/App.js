@@ -9,7 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { MaterialCommunityIcons } from '@expo/vector-icons'
 import * as Linking from 'expo-linking'
 import HomeScreen from './src/screens/HomeScreen'
-import AppsComingSoonScreen from './src/screens/AppsComingSoonScreen'
+import ProgressScreen from './src/screens/ProgressScreen'
 import GroupsScreen from './src/screens/GroupsScreen'
 import GroupLeaderboardScreen from './src/screens/GroupLeaderboardScreen'
 import GroupSettingsScreen from './src/screens/GroupSettingsScreen'
@@ -34,7 +34,7 @@ const ONBOARDING_KEY = '@lockstep/onboarding-complete'
 
 const tabIcons = {
   Home: 'home-variant',
-  Apps: 'view-grid',
+  Progress: 'chart-bar',
   Leaderboard: 'trophy-variant-outline',
   Profile: 'account-circle'
 }
@@ -91,12 +91,12 @@ const AppTabs = () => (
       }}
     />
     <Tab.Screen
-      name="Apps"
-      component={AppsComingSoonScreen}
+      name="Progress"
+      component={ProgressScreen}
       options={{
         tabBarIcon: ({ focused, color }) => (
           <View style={[styles.iconBubble, focused && styles.iconBubbleActive]}>
-            <MaterialCommunityIcons name={tabIcons.Apps} size={22} color={color} />
+            <MaterialCommunityIcons name={tabIcons.Progress} size={22} color={color} />
           </View>
         )
       }}
