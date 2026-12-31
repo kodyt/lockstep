@@ -20,16 +20,13 @@ Design decisions:
 
 ## 1. Prepare database (existing project)
 
-Apply the complete SQL files in order in the Supabase SQL Editor (these names were previously used manually; do not use migration CLI db push without first reconciling version history):
-1. `apps/api/supabase/migrations/20261230_groups_and_leaderboards.sql` (already applied for prior phase).
-2. `apps/api/supabase/migrations/20261230_group_experience.sql` (all current members can invite, owner can rename).
-3. `apps/api/supabase/migrations/20261230_account_deletion.sql` (installs safeguards and an Auth deletion trigger; applying it alone deletes nothing).
+Production's original schema and the three December 30, 2026 migrations were applied through the SQL Editor. The versioned baseline and GitHub Actions migration workflow are now in the root `supabase/` directory. Complete the one-time [migration baseline and CI setup](../supabase/README.md) before enabling automatic deployment. Do not reapply the baseline or historical SQL against the existing production project. Future migrations belong only in `supabase/migrations/`, not under `apps/api/supabase/migrations/`.
 
 Run `apps/api/supabase/tests/groups_smoke.sql` and `apps/api/supabase/tests/account_deletion_smoke.sql` in the SQL Editor. Both roll back all test records. Run `npm --workspace apps/api test`. Restart the local API. If account-deletion migration fails, do not ship account deletion until corrected. Existing orphan UUID identities from older development data are not automatically deleted; review separately.
 
 ## 2. Deploy API (no paid resources)
 
-The CLI has been initialized and linked from the **repository root** to the existing Lockstep project (`bqsveejurodibwwutfaj`). Do not initialize or link a second project from `apps/api`. The SQL schema, migrations and SQL smoke tests remain in `apps/api/supabase`. Do not run `supabase db push` until the existing manually applied migration history is reconciled.
+The CLI has been initialized and linked from the **repository root** to the existing Lockstep project (`bqsveejurodibwwutfaj`). Do not initialize or link a second project from `apps/api`. The root `supabase/migrations/` directory is the deployable migration history; historical SQL and smoke tests remain in `apps/api/supabase`. The GitHub Actions workflow deploys pending migrations on main pushes only after the verified baseline and repository enable variable are configured. This is independent of Edge Function deployment.
 
 Deno is installed at `~/.deno/bin/deno`. VS Code workspace settings scope Deno to `supabase/functions` and use its explicit executable path. On another machine, install Deno from [the official installation guide](https://docs.deno.com/runtime/getting_started/installation/) and adjust the editor path if necessary.
 

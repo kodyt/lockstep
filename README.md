@@ -12,15 +12,16 @@ social step-tracking MVP is the priority.
   Supabase Auth for email/password accounts.
 - `apps/api`: Express API. All data routes require a Supabase access token;
   the API verifies it and derives identity from the authenticated user.
-- `apps/api/supabase/schema.sql`: PostgreSQL schema and repeatable migrations, including private group invitations,
-  database access restrictions, synchronization timestamps, and transactional
-  group operations.
+- `supabase/migrations/`: versioned PostgreSQL migrations; deploy through GitHub Actions on main after [one-time setup](supabase/README.md).
+- `apps/api/supabase/schema.sql` and `apps/api/supabase/migrations/`: historical schema and migrations retained for reference. SQL smoke tests remain under `apps/api/supabase/tests/`.
 
 The mobile app talks directly to Supabase only for Auth. Application data goes
 through Express using the server-only Supabase service-role key. Do not put
 that key in the mobile app, commit it, or use it to test from an untrusted client.
 
 ## 1. Restore or create a free Supabase project
+
+**Existing Lockstep production:** follow the [one-time baseline and GitHub Actions setup](supabase/README.md) instead of reapplying the SQL below. For a new empty database, use the root versioned migrations (with a separately linked development project), then verify the smoke tests. The SQL Editor instructions below describe the historical setup, not the current production deployment process.
 
 Use the [Supabase dashboard](https://supabase.com/dashboard). Restore the old
 project if it is paused and still restorable, or create a new Free project if
@@ -175,8 +176,7 @@ There is no global leaderboard or public users endpoint.
 
 ## 5. Phase 2: Apple Health synchronization
 
-**Existing Supabase installations:** re-run the complete `schema.sql` or apply
-this additive migration in the SQL editor before running the new code:
+**Historical Phase 2 change (included in the new baseline):** this additive migration was applied in the SQL Editor before running the new code. Do not reapply to the current production project:
 
 ```sql
 alter table public.steps add column if not exists updated_at timestamptz;
@@ -229,11 +229,7 @@ real HealthKit data and the physical-device build require device verification.
 
 ## 6. Phases 3 and 4: Private groups and leaderboards
 
-On an **existing** Supabase project, run the entire contents of
-[`apps/api/supabase/migrations/20261230_groups_and_leaderboards.sql`](apps/api/supabase/migrations/20261230_groups_and_leaderboards.sql)
-(or the updated full `schema.sql`) in the SQL Editor. This installs server-only
-RPCs and an index; it does not remove existing profiles or steps. Also apply the group experience and account deletion migrations documented in [the release plan](docs/RELEASE.md). Restart the
-API. No new native module or npm package is needed for these phases.
+Historically, [the groups and leaderboards migration](apps/api/supabase/migrations/20261230_groups_and_leaderboards.sql), group experience and account deletion migrations were applied in the SQL Editor. They are included in the root versioned baseline now; do not reapply them to production. The migration installs server-only RPCs and an index without removing existing profiles or steps. Follow the [deployment instructions](supabase/README.md) for future SQL changes. No new native module or npm package is needed for these phases.
 
 - From Leaderboard, create a named private group or join using an invitation
   code. The Share button opens the iOS share sheet; the recipient can paste

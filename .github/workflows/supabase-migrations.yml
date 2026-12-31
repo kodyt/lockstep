@@ -1,0 +1,75 @@
+name: Deploy Supabase migrations
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel an in-progress production migration; run the newest queued main
+# revision afterward. Every main push checks for pending migrations.
+concurrency:
+  group: lockstep-production-db
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Opt in only after verifying and reconciling the historical SQL Editor
+    # changes. Manual dispatch is also restricted to main.
+    if: github.ref == 'refs/heads/main' && vars.SUPABASE_MIGRATIONS_READY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_PROJECT_REF: bqsveejurodibwwutfaj
+      NO_COLOR: '1'
+    steps:
+      - name: Check out main revision
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          # Supports the tracked config.jsonc and explicit --remote target.
+          version: 3.8.0
+
+      - name: Verify baseline, preview and deploy production migrations
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing repository secret: $name"
+              exit 1
+            fi
+          done
+
+          echo "::group::Link production project"
+          supabase link --project-ref "$SUPABASE_PROJECT_REF"
+          echo "::endgroup::"
+
+          echo "::group::Verify existing production migration baseline"
+          history="$(supabase migration list --remote)"
+          printf '%s\n' "$history"
+          printf '%s\n' "$history" | bash supabase/scripts/require-baseline.sh
+          echo "::endgroup::"
+
+          echo "::group::Preview pending migrations"
+          supabase db push --remote --dry-run --skip-vault
+          echo "::endgroup::"
+
+          # No --include-all, --include-seed, --include-roles or config push.
+          # History mismatches must be resolved manually.
+          echo "::group::Apply pending migrations"
+          supabase db push --remote --yes --skip-vault
+          echo "::endgroup::"
+
+          echo "::group::Verify migration history"
+          supabase migration list --remote
+          echo "::endgroup::"
