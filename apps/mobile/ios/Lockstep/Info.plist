@@ -57,6 +57,8 @@
 	</array>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Lockstep reads daily step totals from Apple Health so you can track progress and share totals with groups you join.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Lockstep uses step totals from Apple Health to track your progress and participate in group challenges. Lockstep does not add or modify records in Apple Health.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Expo Dev Launcher uses the local network to discover and connect to development servers running on your computer.</string>
 	<key>RCTMetroPort</key>

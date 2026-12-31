@@ -15,6 +15,7 @@
       "icon": "./assets/icon.png",
       "infoPlist": {
         "NSHealthShareUsageDescription": "Lockstep reads daily step totals from Apple Health so you can track progress and share totals with groups you join.",
+        "NSHealthUpdateUsageDescription": "Lockstep uses step totals from Apple Health to track your progress and participate in group challenges. Lockstep does not add or modify records in Apple Health.",
         "ITSAppUsesNonExemptEncryption": false
       },
       "entitlements": {

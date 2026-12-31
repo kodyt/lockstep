@@ -107,6 +107,8 @@ Choose the Lockstep workspace and scheme, a Release archive action, and an inter
 
 From the repo root, fetch and check the remote branch status, stage the reviewed source changes (including the executable CI script), and push normally; do not force-push. Review the staged files for credentials and generated assets before committing. A push to main will trigger the configured branch-change workflow; it does not redeploy the Supabase Edge Function.
 
+Build 3 compiled successfully, and Build 4 reached App Store Connect for Lockstep: Step Challenges (Apple app ID 6854347728) but was rejected with ITMS-90683 for a missing `NSHealthUpdateUsageDescription`. Both the native Info.plist and Expo config now contain the required purpose strings, accurately stating that the app only reads step totals and does not write to Apple Health. The unused background-delivery entitlement was removed; the HealthKit coordinator continues to request `toShare: []`. The mobile release preflight checks these native property lists on macOS, including Xcode Cloud. Push the fix and verify that the next cloud archive has a new build number and finishes App Store Connect processing before installing through TestFlight. No backend redeployment is needed for this fix.
+
 In EAS production environment configure public `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the existing linked project. The production EAS build profile sets `EXPO_PUBLIC_API_BASE` to the hosted API URL above; remove any conflicting EAS production variable. If omitted, the mobile app derives it from the Supabase project. Never copy server keys. The local development .env can remain localhost; for local release preflight, override with real hosted URL.
 
 ```sh
