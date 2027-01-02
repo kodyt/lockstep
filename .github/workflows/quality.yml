@@ -1,0 +1,71 @@
+name: Quality checks
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-and-bundle:
+    name: Unit tests and iOS bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI: 'true'
+      NODE_ENV: test
+      TZ: UTC
+      EXPO_PUBLIC_SUPABASE_URL: https://lockstep-ci.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+      EXPO_PUBLIC_API_BASE: https://lockstep-ci.supabase.co/functions/v1/api/v1
+      EXPO_NO_DOTENV: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.10
+      - run: npm ci --include=dev
+      - run: npm run test:coverage
+      - run: npm --workspace apps/api run test:edge
+      - run: npm run test:native-config
+      - run: npm --workspace apps/mobile run check:release
+      - name: Compile production iOS JavaScript and assets
+        env:
+          NODE_ENV: production
+        run: npm exec --workspace apps/mobile -- expo export --platform ios --output-dir "$RUNNER_TEMP/lockstep-ios-export"
+
+  database:
+    name: Isolated database integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.8.0
+      - name: Install PostgreSQL client if needed
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Start disposable local Supabase stack
+        run: supabase start -x edge-runtime
+      - name: Apply pending local migrations
+        run: supabase db push --local --skip-vault
+      - name: Run rollback-only SQL integration tests
+        run: bash scripts/test-db.sh
+      - name: Stop disposable local stack
+        if: always()
+        run: supabase stop --no-backup

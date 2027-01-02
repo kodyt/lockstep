@@ -6,9 +6,10 @@
     "dev": "expo start --dev-client",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test --test-timeout=30000 test/*.test.mjs",
     "check:release": "node scripts/check-release.js",
-    "eas-build-post-install": "if [ \"$EAS_BUILD_PROFILE\" = production ]; then npm run check:release; fi"
+    "eas-build-post-install": "if [ \"$EAS_BUILD_PROFILE\" = production ]; then npm run check:release; fi",
+    "test:coverage": "node --test --test-timeout=30000 --experimental-test-coverage --test-coverage-lines=90 --test-coverage-branches=80 --test-coverage-functions=85 --test-coverage-include=\"src/services/*.js\" test/*.test.mjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

@@ -9,7 +9,11 @@
     "dev:mobile": "npm --workspace apps/mobile run dev",
     "ios:mobile": "npm --workspace apps/mobile run ios",
     "postinstall": "node apps/mobile/scripts/patch-expo-modules-jsi.js",
-    "deploy:edge": "npm --workspace apps/api test && npm --workspace apps/api run test:edge && npx supabase functions deploy api --use-api"
+    "deploy:edge": "npm --workspace apps/api test && npm --workspace apps/api run test:edge && npx supabase functions deploy api --use-api",
+    "test": "npm --workspace apps/mobile test && npm --workspace apps/api test && npm --workspace apps/api run test:edge && npm run test:native-config",
+    "test:native-config": "python3 scripts/test-native-config.py",
+    "test:coverage": "npm --workspace apps/mobile run test:coverage && npm --workspace apps/api run test:coverage",
+    "test:db": "bash scripts/test-db.sh"
   },
   "overrides": {
     "react": "19.2.3",

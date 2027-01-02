@@ -73,6 +73,7 @@ Start with the **[Developer and AI contributor guide](docs/DEVELOPMENT.md)** for
 
 Other references:
 
+- [Testing and CI quality gates](docs/TESTING.md)
 - [Production release and TestFlight checklist](docs/RELEASE.md)
 - [Supabase migration and Edge Function deployment](supabase/README.md)
 - [Authentication email templates and SMTP configuration](supabase/templates/README.md)
