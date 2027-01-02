@@ -15,7 +15,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  quality:
+    # Run the same checks used for pull requests before touching production.
+    # This job also runs on main when automatic migration deployment is disabled.
+    uses: ./.github/workflows/quality.yml
+
   deploy:
+    needs: quality
     # Opt in only after verifying and reconciling the historical SQL Editor
     # changes. Manual dispatch is also restricted to main.
     if: github.ref == 'refs/heads/main' && vars.SUPABASE_MIGRATIONS_READY == 'true'

@@ -46,7 +46,7 @@ npx supabase@3.8.0 migration new add_my_feature
 # Edit the generated supabase/migrations/<timestamp>_add_my_feature.sql
 ```
 
-Test SQL using a separate development database or local Supabase stack. Review schema changes, backups and data compatibility before merging to main. The GitHub workflow runs on each main push or manual main dispatch, serializes production migrations, previews pending SQL and runs `supabase db push --remote --yes --skip-vault`. Already recorded versions are skipped. It does not deploy the Edge Function, push auth settings, reset production, include seed data or repair history automatically. It fails on migration history mismatches; do not bypass with `--include-all`.
+Test SQL using a separate development database or local Supabase stack. Review schema changes, backups and data compatibility before merging to main. The GitHub workflow runs on each main push or manual main dispatch, serializes production migrations, and requires the [quality checks](../docs/TESTING.md) (including isolated SQL tests) to pass before it previews pending SQL and runs `supabase db push --remote --yes --skip-vault`. Already recorded versions are skipped. It does not deploy the Edge Function, push auth settings, reset production, include seed data or repair history automatically. It fails on migration history mismatches; do not bypass with `--include-all`.
 
 For workflow/secret setup, see [Supabase migration docs](https://supabase.com/docs/guides/deployment/database-migrations) and the [CLI GitHub Action](https://github.com/supabase/setup-cli).
 

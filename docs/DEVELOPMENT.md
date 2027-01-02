@@ -104,6 +104,8 @@ Use a physical iPhone to validate actual HealthKit reads, native permissions, de
 
 ## Validate before merging
 
+Follow [AGENTS.md](../AGENTS.md) and the [testing and CI guide](TESTING.md). Every feature and bug fix requires new automated regression coverage.
+
 ```sh
 npm --workspace apps/mobile test
 npm --workspace apps/api test

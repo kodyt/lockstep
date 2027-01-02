@@ -22,6 +22,8 @@ Design decisions:
 
 Production's original schema and the three December 30, 2026 migrations were applied through the SQL Editor. The versioned baseline and GitHub Actions migration workflow are now in the root `supabase/` directory. Complete the one-time [migration baseline and CI setup](../supabase/README.md) before enabling automatic deployment. Do not reapply the baseline or historical SQL against the existing production project. Future migrations belong only in `supabase/migrations/`, not under `apps/api/supabase/migrations/`.
 
+The production migration job requires the reusable [quality checks](TESTING.md) to pass first. Open a pull request, verify both quality jobs, then merge when ready; Xcode Cloud remains independently triggered by its configured workflow.
+
 Run `apps/api/supabase/tests/groups_smoke.sql` and `apps/api/supabase/tests/account_deletion_smoke.sql` in the SQL Editor. Both roll back all test records. Run `npm --workspace apps/api test`. Restart the local API. If account-deletion migration fails, do not ship account deletion until corrected. Existing orphan UUID identities from older development data are not automatically deleted; review separately.
 
 ## 2. Deploy API (no paid resources)
